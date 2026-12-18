@@ -1,5 +1,50 @@
 import { obfuscateLuau } from "./engine";
 
+type NativeParserModule = {
+  ccall(
+    identifier: string,
+    returnType: string,
+    argumentTypes: string[],
+    arguments_: string[]
+  ): unknown;
+};
+
+type NativeParserFactory = (options?: {
+  locateFile?: (path: string) => string;
+}) => Promise<NativeParserModule>;
+
+let nativeParserPromise: Promise<NativeParserModule> | null = null;
+
+async function getOfficialLuauParser(): Promise<NativeParserModule> {
+  if (!nativeParserPromise) {
+    nativeParserPromise = (async () => {
+      // The generated Emscripten module sits beside app.js in the Pages output.
+      // A variable import path keeps esbuild from trying to bundle generated WASM.
+      const modulePath = "./luau_core.js";
+      const loaded = (await import(modulePath)) as {
+        default?: NativeParserFactory;
+      };
+
+      if (typeof loaded.default !== "function") {
+        throw new Error("The official Luau WASM parser could not be initialized.");
+      }
+
+      return loaded.default({
+        locateFile: (path: string) => new URL(path, import.meta.url).toString()
+      });
+    })();
+  }
+
+  return nativeParserPromise;
+}
+
+async function validateWithOfficialParser(source: string): Promise<string | null> {
+  const parser = await getOfficialLuauParser();
+  const result = parser.ccall("parse_luau", "string", ["string"], [source]);
+
+  return typeof result === "string" && result.length > 0 ? result : null;
+}
+
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
 
@@ -21,7 +66,7 @@ const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
 const status = getElement<HTMLDivElement>("status");
 
-obfuscateButton.addEventListener("click", () => {
+obfuscateButton.addEventListener("click", async () => {
   const source = sourceInput.value;
 
   if (!source.trim()) {
@@ -39,9 +84,14 @@ obfuscateButton.addEventListener("click", () => {
   }
 
   obfuscateButton.disabled = true;
-  status.textContent = "Parsing and transforming Luau...";
+  status.textContent = "Validating source with the official Luau C++ parser...";
 
   try {
+    const inputDiagnostics = await validateWithOfficialParser(source);
+    if (inputDiagnostics) {
+      throw new Error("Input is not valid Luau:\n" + inputDiagnostics);
+    }
+
     const result = obfuscateLuau(source, {
       renameLocals: renameLocalsInput.checked,
       stringProtection: stringProtectionInput.checked,
@@ -50,13 +100,20 @@ obfuscateButton.addEventListener("click", () => {
       junkBlocks
     });
 
+    status.textContent = "Checking generated output with the official Luau parser...";
+
+    const outputDiagnostics = await validateWithOfficialParser(result.code);
+    if (outputDiagnostics) {
+      throw new Error("Generated output failed official Luau validation:\n" + outputDiagnostics);
+    }
+
     outputInput.value = result.code;
     status.textContent =
-      "Completed · " +
+      "Verified by official Luau C++ parser · " +
       result.renamedBindings + " locals · " +
       result.protectedStrings + " strings · " +
       result.obfuscatedNumbers + " numbers · " +
-      result.memeExpressions + " meme expressions · " +
+      result.memeExpressions + " meme phrases · " +
       result.insertedJunkBlocks + " junk blocks.";
   } catch (error) {
     outputInput.value = "";
@@ -84,4 +141,4 @@ copyButton.addEventListener("click", async () => {
   }
 });
 
-status.textContent = "TypeScript engine ready. Processing happens in your browser.";
+status.textContent = "TypeScript transforms + official Luau C++/WASM parser ready.";

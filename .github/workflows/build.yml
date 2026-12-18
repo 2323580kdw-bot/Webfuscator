@@ -7,8 +7,10 @@ on:
       - typescript-migration
       - engine-features
       - meme-decoys
+      - official-luau-cpp-core
     paths:
       - "src/**"
+      - "native/**"
       - "tests/**"
       - "public/index.html"
       - "package.json"
@@ -29,32 +31,55 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Webfuscator
         uses: actions/checkout@v4
+
+      - name: Checkout official Luau source
+        uses: actions/checkout@v4
+        with:
+          repository: luau-lang/luau
+          ref: 658989e5a686c2983fc47bbf28c20a4733aef232
+          path: vendor/luau
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Build official Luau parser to WebAssembly
+        run: |
+          emcmake cmake -S native -B .tmp/luau-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build .tmp/luau-wasm --target luau_core --parallel 2
+          test -s .tmp/luau-wasm/luau_core.js
+          test -s .tmp/luau-wasm/luau_core.wasm
+          cp .tmp/luau-wasm/luau_core.js public/luau_core.js
+          cp .tmp/luau-wasm/luau_core.wasm public/luau_core.wasm
 
       - name: Type-check TypeScript
         run: npm run typecheck
 
-      - name: Run engine tests
+      - name: Run engine and native parser tests
         run: npm test
 
       - name: Build browser bundle
         run: npm run build
 
-      - name: Verify browser bundle
-        run: test -s public/app.js
+      - name: Verify browser assets
+        run: |
+          test -s public/app.js
+          test -s public/luau_core.js
+          test -s public/luau_core.wasm
 
       - name: Commit generated files
         if: github.event_name == 'push'
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
-          commit_message: "Build Webfuscator browser bundle"
-          file_pattern: public/app.js package-lock.json
+          commit_message: "Build Webfuscator browser and Luau WASM assets"
+          file_pattern: public/app.js public/luau_core.js public/luau_core.wasm
