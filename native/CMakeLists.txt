@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Luau's parser uses C++ exceptions for recoverable parse errors.
+add_compile_options(-fexceptions)
+
 # Build only the official Luau parser/AST library. Runtime, CLI, type-checker,
 # and script execution targets are not part of this browser module.
 set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
