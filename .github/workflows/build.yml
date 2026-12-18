@@ -6,6 +6,7 @@ on:
       - main
       - typescript-migration
       - engine-features
+      - meme-decoys
     paths:
       - "src/**"
       - "tests/**"

@@ -7,6 +7,7 @@ export interface ObfuscationOptions {
   renameLocals?: boolean;
   stringProtection?: boolean;
   numericObfuscation?: boolean;
+  memeDecoys?: boolean;
   junkBlocks?: number;
   seed?: number;
 }
@@ -16,6 +17,7 @@ export interface ObfuscationResult {
   renamedBindings: number;
   protectedStrings: number;
   obfuscatedNumbers: number;
+  memeExpressions: number;
   insertedJunkBlocks: number;
 }
 
@@ -47,18 +49,20 @@ export function obfuscateLuau(
   let renamedBindings = 0;
   let protectedStrings = 0;
   let obfuscatedNumbers = 0;
+  let memeExpressions = 0;
   let insertedJunkBlocks = 0;
 
-  // Literal rewriting must run against the original scopes. A local named
-  // string must not be renamed away before string-library shadowing is checked.
+  // Literal rewriting runs against original scopes, before local renaming.
   const literals = transformLiterals(code, program, seed, {
     strings: options.stringProtection !== false,
-    numbers: options.numericObfuscation !== false
+    numbers: options.numericObfuscation !== false,
+    memeDecoys: options.memeDecoys !== false
   });
 
   code = literals.code;
   protectedStrings = literals.protectedStrings;
   obfuscatedNumbers = literals.obfuscatedNumbers;
+  memeExpressions = literals.memeExpressions;
   program = parse(code, { syntax: "luau" });
 
   if (options.renameLocals !== false) {
@@ -69,12 +73,18 @@ export function obfuscateLuau(
   }
 
   if (junkBlocks > 0) {
-    const junk = insertHarmlessJunk(code, program, seed, junkBlocks);
+    const junk = insertHarmlessJunk(
+      code,
+      program,
+      seed,
+      junkBlocks,
+      options.memeDecoys !== false
+    );
     code = junk.code;
     insertedJunkBlocks = junk.insertedBlocks;
   }
 
-  // Fail closed: every output must remain syntactically valid Luau.
+  // Fail closed: every generated result must remain syntactically valid Luau.
   parse(code, { syntax: "luau" });
 
   return {
@@ -82,6 +92,7 @@ export function obfuscateLuau(
     renamedBindings,
     protectedStrings,
     obfuscatedNumbers,
+    memeExpressions,
     insertedJunkBlocks
   };
 }
