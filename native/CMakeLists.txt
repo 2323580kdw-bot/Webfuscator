@@ -38,7 +38,7 @@ target_link_options(luau_core PRIVATE
   -sEXPORT_NAME=createLuauCore
   -sENVIRONMENT=web,worker,node
   -sALLOW_MEMORY_GROWTH=1
-  -sNO_ENTRY=1
+  --no-entry
   -sNO_EXIT_RUNTIME=1
   -sFILESYSTEM=0
   "-sEXPORTED_FUNCTIONS=['_parse_luau']"
