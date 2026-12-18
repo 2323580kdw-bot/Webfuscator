@@ -88,7 +88,8 @@ test("inserts isolated junk blocks before a top-level return", () => {
     seed: 15,
     junkBlocks: 3,
     stringProtection: false,
-    numericObfuscation: false
+    numericObfuscation: false,
+    renameLocals: false
   });
 
   assert.equal(result.insertedJunkBlocks, 3);
