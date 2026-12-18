@@ -44,7 +44,7 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
 <body>
 <header>
   <div class="logo">Web<span>fuscator</span></div>
-  <div class="version">VERSION 0.3.0 · TYPESCRIPT</div>
+  <div class="version">VERSION 0.3.1 · TYPESCRIPT</div>
 </header>
 <main>
   <section class="hero">
@@ -73,11 +73,15 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
         <label class="toggle"><input type="checkbox" id="stringProtection" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Numeric Obfuscation</strong><p>Transforms safe integer literals.</p></div>
+        <div class="setting-info"><strong>Numeric Obfuscation</strong><p>Transforms safe integers with arithmetic expressions.</p></div>
         <label class="toggle"><input type="checkbox" id="numericObfuscation" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Junk Blocks</strong><p>Harmless isolated local blocks (maximum 50).</p></div>
+        <div class="setting-info"><strong>Meme Decoy Strings</strong><p>Mixes fake “free bobux no virus” phrases into length-based arithmetic.</p></div>
+        <label class="toggle"><input type="checkbox" id="memeDecoys" checked><span>Enabled</span></label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-info"><strong>Junk Blocks</strong><p>Isolated table and arithmetic decoys (maximum 50).</p></div>
         <input type="number" id="junkBlocks" value="0" min="0" max="50" aria-label="Junk block count">
       </div>
     </div>

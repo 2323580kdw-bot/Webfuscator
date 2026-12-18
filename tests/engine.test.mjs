@@ -71,18 +71,37 @@ test("does not rewrite strings when the original source shadows string", () => {
   assert.ok(result.code.includes('"hello"'));
 });
 
-test("obfuscates safe integer literals without changing comments", () => {
+test("obfuscates safe integers with meme length arithmetic", () => {
   const result = obfuscateLuau("-- keep 42 here\nlocal count = 42", {
     seed: 14,
     stringProtection: false
   });
 
   assert.equal(result.obfuscatedNumbers, 1);
-  assert.ok(result.code.includes("((42+"));
+  assert.equal(result.memeExpressions, 1);
+  assert.ok(result.code.includes('#("free bobux no virus")'));
+  assert.ok(result.code.includes('#("free bobux no scam")') ||
+            result.code.includes('#("free deobfuscator real and legit 2022 no virus")') ||
+            result.code.includes('#("totally legit obfuscator")') ||
+            result.code.includes('#("free robux generator")') ||
+            result.code.includes('#("no virus trust me bro")'));
   assert.ok(result.code.includes("-- keep 42 here"));
 });
 
-test("inserts isolated junk blocks before a top-level return", () => {
+test("meme decoys can be disabled without disabling numeric obfuscation", () => {
+  const result = obfuscateLuau("local amount = 17", {
+    seed: 33,
+    memeDecoys: false,
+    stringProtection: false
+  });
+
+  assert.equal(result.obfuscatedNumbers, 1);
+  assert.equal(result.memeExpressions, 0);
+  assert.ok(!result.code.includes("free bobux"));
+  assert.ok(result.code.includes("local amount ="));
+});
+
+test("inserts meme-table junk blocks before a top-level return", () => {
   const source = "local value = 7\nreturn value";
   const result = obfuscateLuau(source, {
     seed: 15,
@@ -94,6 +113,8 @@ test("inserts isolated junk blocks before a top-level return", () => {
 
   assert.equal(result.insertedJunkBlocks, 3);
   assert.ok(result.code.indexOf("do local __wf_junk_") < result.code.lastIndexOf("return value"));
+  assert.ok(result.code.includes("free bobux no virus"));
+  assert.ok(result.code.includes("free deobfuscator real and legit 2022 no virus"));
   assert.ok(result.code.includes("return value"));
 });
 
@@ -117,6 +138,7 @@ test("disabled transformations preserve the input byte-for-byte", () => {
     renameLocals: false,
     stringProtection: false,
     numericObfuscation: false,
+    memeDecoys: false,
     seed: 1
   });
 

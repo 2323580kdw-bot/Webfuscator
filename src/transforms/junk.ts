@@ -5,6 +5,15 @@ export interface JunkResult {
   insertedBlocks: number;
 }
 
+const MEME_STRINGS = [
+  "free bobux no virus",
+  "free bobux no scam",
+  "free deobfuscator real and legit 2022 no virus",
+  "totally legit obfuscator",
+  "free robux generator",
+  "no virus trust me bro"
+] as const;
+
 function randomGenerator(seed: number): () => number {
   let state = seed >>> 0;
   if (state === 0) state = 0x85ebca6b;
@@ -35,7 +44,8 @@ export function insertHarmlessJunk(
   source: string,
   program: Program,
   seed: number,
-  requestedBlocks: number
+  requestedBlocks: number,
+  memeDecoys = true
 ): JunkResult {
   if (!Number.isInteger(requestedBlocks) || requestedBlocks < 0) {
     throw new TypeError("Junk block count must be a non-negative integer.");
@@ -63,8 +73,42 @@ export function insertHarmlessJunk(
     usedNames.add(name);
 
     const value = 1000 + (random() % 1_000_000);
-    // A scoped, unused local initializer has no observable side effects.
-    blocks.push("do local " + name + " = " + value + " end");
+
+    if (memeDecoys) {
+      const first = MEME_STRINGS[i % MEME_STRINGS.length];
+      const second = MEME_STRINGS[(i + 1) % MEME_STRINGS.length];
+      const third = MEME_STRINGS[(i + 2) % MEME_STRINGS.length];
+
+      // This local table is isolated and never read. Its keys and values
+      // contain only pure string-length and integer arithmetic expressions.
+      blocks.push(
+        "do local " +
+          name +
+          " = { [#(" +
+          JSON.stringify(first) +
+          ")] = ((" +
+          value +
+          " + #(" +
+          JSON.stringify(second) +
+          ")) - #(" +
+          JSON.stringify(second) +
+          ")), [#(" +
+          JSON.stringify(third) +
+          ")] = ((" +
+          value +
+          " + #(" +
+          JSON.stringify(first) +
+          ") - #(" +
+          JSON.stringify(third) +
+          ")) + (#(" +
+          JSON.stringify(third) +
+          ") - #(" +
+          JSON.stringify(first) +
+          ")) } end"
+      );
+    } else {
+      blocks.push("do local " + name + " = " + value + " end");
+    }
   }
 
   const lastStatement =

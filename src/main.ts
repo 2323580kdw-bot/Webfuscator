@@ -15,6 +15,7 @@ const outputInput = getElement<HTMLTextAreaElement>("output");
 const renameLocalsInput = getElement<HTMLInputElement>("renameLocals");
 const stringProtectionInput = getElement<HTMLInputElement>("stringProtection");
 const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation");
+const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
@@ -45,6 +46,7 @@ obfuscateButton.addEventListener("click", () => {
       renameLocals: renameLocalsInput.checked,
       stringProtection: stringProtectionInput.checked,
       numericObfuscation: numericObfuscationInput.checked,
+      memeDecoys: memeDecoysInput.checked,
       junkBlocks
     });
 
@@ -54,6 +56,7 @@ obfuscateButton.addEventListener("click", () => {
       result.renamedBindings + " locals · " +
       result.protectedStrings + " strings · " +
       result.obfuscatedNumbers + " numbers · " +
+      result.memeExpressions + " meme expressions · " +
       result.insertedJunkBlocks + " junk blocks.";
   } catch (error) {
     outputInput.value = "";
