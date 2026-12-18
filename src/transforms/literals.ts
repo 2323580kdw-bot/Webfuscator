@@ -1,5 +1,6 @@
 import {
   analyzeScopes,
+  tokenize,
   type Program
 } from "luau-parser";
 
@@ -21,23 +22,13 @@ export interface LiteralTransformResult {
   code: string;
   protectedStrings: number;
   obfuscatedNumbers: number;
-  memeExpressions: number;
 }
-
-const MEME_STRINGS = [
-  "free bobux no virus",
-  "free bobux no scam",
-  "free deobfuscator real and legit 2022 no virus",
-  "totally legit obfuscator",
-  "free robux generator",
-  "no virus trust me bro"
-] as const;
 
 function lineOffsetsFor(source: string): number[] {
   const offsets = [0];
 
-  for (let i = 0; i < source.length; i += 1) {
-    if (source[i] === "\n") offsets.push(i + 1);
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] === "\n") offsets.push(index + 1);
   }
 
   return offsets;
@@ -133,6 +124,84 @@ function applyEdits(source: string, edits: Edit[]): string {
   return result;
 }
 
+function hasDirectStringLibraryWrite(source: string): boolean {
+  const tokens = tokenize(source);
+  const writeOperators = new Set([
+    "=", "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..="
+  ]);
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.type !== "Identifier" || token.value !== "string") continue;
+
+    const next = tokens[index + 1];
+    const afterNext = tokens[index + 2];
+    const afterAfterNext = tokens[index + 3];
+
+    if (next && writeOperators.has(next.value)) {
+      return true;
+    }
+
+    if (
+      next?.value === "." &&
+      afterNext?.value === "char" &&
+      afterAfterNext &&
+      writeOperators.has(afterAfterNext.value)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function makeIntegerExpression(
+  raw: string,
+  random: () => number
+): string {
+  const firstOffset = 11 + (random() % 997);
+  const secondOffset = 7 + (random() % 991);
+  const shape = random() % 4;
+
+  if (shape === 0) {
+    return "((" + raw + " + " + firstOffset + ") - " + firstOffset + ")";
+  }
+
+  if (shape === 1) {
+    return "((" + raw + " - " + firstOffset + ") + " + firstOffset + ")";
+  }
+
+  if (shape === 2) {
+    return (
+      "(((" +
+      raw +
+      " + " +
+      firstOffset +
+      ") + " +
+      secondOffset +
+      ") - " +
+      secondOffset +
+      " - " +
+      firstOffset +
+      ")"
+    );
+  }
+
+  return (
+    "(((" +
+    raw +
+    " - " +
+    firstOffset +
+    ") - " +
+    secondOffset +
+    ") + " +
+    secondOffset +
+    " + " +
+    firstOffset +
+    ")"
+  );
+}
+
 export function transformLiterals(
   source: string,
   program: Program,
@@ -140,25 +209,26 @@ export function transformLiterals(
   options: {
     strings?: boolean;
     numbers?: boolean;
-    memeDecoys?: boolean;
   } = {}
 ): LiteralTransformResult {
   const literals = collectLiterals(program);
   const offsets = lineOffsetsFor(source);
   const analysis = analyzeScopes(program);
 
-  // Do not synthesize string.char calls if the input shadows the string library.
-  const stringLibraryIsShadowed = [...analysis.bindings.values()].some(
-    (binding) =>
-      binding.name === "string" &&
-      (binding.kind !== "global" || binding.declarationNode !== undefined)
-  );
+  // Do not synthesize string.char calls if the built-in library is shadowed
+  // or directly reassigned by the source.
+  const stringLibraryIsShadowed =
+    hasDirectStringLibraryWrite(source) ||
+    [...analysis.bindings.values()].some(
+      (binding) =>
+        binding.name === "string" &&
+        (binding.kind !== "global" || binding.declarationNode !== undefined)
+    );
 
   const random = makeRandom(seed);
   const edits: Edit[] = [];
   let protectedStrings = 0;
   let obfuscatedNumbers = 0;
-  let memeExpressions = 0;
 
   for (const literal of literals) {
     const start = sourceOffset(literal, offsets, source.length);
@@ -204,38 +274,10 @@ export function transformLiterals(
       Number.isSafeInteger(literal.value) &&
       Math.abs(literal.value) <= 1_000_000_000
     ) {
-      let replacement: string;
-
-      if (options.memeDecoys !== false) {
-        const first = MEME_STRINGS[0];
-        const second =
-          MEME_STRINGS[1 + (random() % (MEME_STRINGS.length - 1))];
-
-        // #("text") evaluates to its byte length in Luau. The paired
-        // additions/subtractions cancel, leaving the original integer intact.
-        replacement =
-          "((" +
-          raw +
-          " + #(" +
-          JSON.stringify(first) +
-          ") - #(" +
-          JSON.stringify(second) +
-          ")) + (#(" +
-          JSON.stringify(second) +
-          ") - #(" +
-          JSON.stringify(first) +
-          ")))";
-
-        memeExpressions += 1;
-      } else {
-        const offset = 3 + (random() % 29);
-        replacement = "((" + raw + "+" + offset + ")-" + offset + ")";
-      }
-
       edits.push({
         start,
         end: start + raw.length,
-        replacement
+        replacement: makeIntegerExpression(raw, random)
       });
       obfuscatedNumbers += 1;
     }
@@ -244,7 +286,6 @@ export function transformLiterals(
   return {
     code: applyEdits(source, edits),
     protectedStrings,
-    obfuscatedNumbers,
-    memeExpressions
+    obfuscatedNumbers
   };
 }
