@@ -4,6 +4,24 @@ const KEYWORDS = new Set([
   "repeat", "return", "then", "true", "type", "until", "while"
 ]);
 
+// Never generate a local that could shadow a standard Luau or Roblox global.
+// The renamer only changes lexical locals; engine/runtime globals are preserved.
+const RUNTIME_GLOBALS = new Set([
+  "assert", "bit32", "buffer", "BrickColor", "CFrame", "Color3", "coroutine",
+  "debug", "delay", "Enum", "error", "game", "getfenv", "getmetatable",
+  "Instance", "ipairs", "math", "next", "os", "pairs", "pcall", "print",
+  "printidentity", " rawequal", "rawget", "rawlen", "rawset", "require",
+  "select", "setfenv", "setmetatable", "spawn", "string", "table", "task",
+  "tick", "time", "tonumber", "tostring", "type", "typeof", "UDim", "UDim2",
+  "unpack", "utf8", "Vector2", "Vector3", "Vector2int16", "Vector3int16",
+  "warn", "wait", "workspace", "xpcall", "collectgarbage", "version",
+  "Axes", "Faces", "DateTime", "Font", "NumberRange", "NumberSequence",
+  "ColorSequence", "PhysicalProperties", "Ray", "RaycastParams",
+  "OverlapParams", "Region3", "Region3int16", "TweenInfo", "Random",
+  "PathWaypoint", "Rect", "RotationCurveKey", "SharedTable", "CatalogSearchParams",
+  "Content", "vector", "gcinfo", "elapsedTime"
+]);
+
 const FIRST = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
 const REST = FIRST + "0123456789";
 
@@ -11,7 +29,7 @@ export function createUniqueNameGenerator(
   random: () => number,
   existingNames: Iterable<string>
 ): () => string {
-  const used = new Set(existingNames);
+  const used = new Set([...existingNames, ...KEYWORDS, ...RUNTIME_GLOBALS]);
 
   return () => {
     let candidate = "";
@@ -22,7 +40,7 @@ export function createUniqueNameGenerator(
       for (let index = 0; index < 7; index += 1) {
         candidate += REST[random() % REST.length];
       }
-    } while (used.has(candidate) || KEYWORDS.has(candidate));
+    } while (used.has(candidate));
 
     used.add(candidate);
     return candidate;
