@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { obfuscateLuau } from "../.tmp/engine.mjs";
 
+function countOccurrences(source, value) {
+  return source.split(value).length - 1;
+}
+
 test("renames a local while preserving comments and CRLF line endings", () => {
   const source =
     "--!strict\r\n" +
@@ -16,7 +20,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
   assert.ok(!result.code.includes("print(score)"));
-  assert.equal(result.code.split("\n").length, source.split("\n").length);
+  assert.equal(result.code.split("\n").length, source.split("\n").length + 1);
 });
 
 test("renames shadowed locals to different identifiers", () => {
@@ -36,6 +40,7 @@ test("renames shadowed locals to different identifiers", () => {
   assert.equal(result.renamedBindings, 2);
   assert.equal(names.length, 2);
   assert.notEqual(names[0], names[1]);
+  assert.ok(names.every((name) => !name.startsWith("__wf_")));
 });
 
 test("handles typed parameters and Luau-specific syntax", () => {
@@ -51,6 +56,52 @@ test("handles typed parameters and Luau-specific syntax", () => {
 
   assert.ok(result.renamedBindings >= 3);
   assert.ok(result.code.includes(" .. "));
+});
+
+test("preserves Roblox APIs and standard Luau library globals", () => {
+  const source = [
+    "local function useRoblox(player)",
+    "  local part = Instance.new('Part')",
+    "  part.Position = Vector3.new(1, 2, 3)",
+    "  part.CFrame = CFrame.new(part.Position)",
+    "  part.Size = Vector3.one",
+    "  local size = UDim2.fromScale(1, 1)",
+    "  local color = Color3.fromRGB(255, 0, 0)",
+    "  local material = Enum.Material.Plastic",
+    "  local count = bit32.band(7, 3)",
+    "  local bytes = buffer.create(4)",
+    "  local letter = utf8.char(65)",
+    "  local rounded = math.floor(1.5)",
+    "  local joined = table.concat({'a', 'b'})",
+    "  task.wait()",
+    "  return part, size, color, material, count, bytes, letter, rounded, joined, game, workspace, script",
+    "end"
+  ].join("\n");
+
+  const result = obfuscateLuau(source, { seed: 777 });
+
+  for (const fragment of [
+    "Instance.new",
+    "Vector3.new",
+    "CFrame.new",
+    "UDim2.fromScale",
+    "Color3.fromRGB",
+    "Enum.Material",
+    "bit32.band",
+    "buffer.create",
+    "utf8.char",
+    "math.floor",
+    "table.concat",
+    "task.wait",
+    "game",
+    "workspace",
+    "script"
+  ]) {
+    assert.ok(result.code.includes(fragment), "missing runtime API: " + fragment);
+  }
+
+  assert.ok(!result.code.includes("local part ="));
+  assert.ok(!result.code.includes("local rounded ="));
 });
 
 test("protects supported ASCII string literals", () => {
@@ -71,7 +122,15 @@ test("does not rewrite strings when the original source shadows string", () => {
   assert.ok(result.code.includes('"hello"'));
 });
 
-test("obfuscates safe integers with meme length arithmetic", () => {
+test("does not rewrite strings when string.char is reassigned", () => {
+  const source = 'string.char = function(...) return "" end; local greeting = "hello"';
+  const result = obfuscateLuau(source, { seed: 131 });
+
+  assert.equal(result.protectedStrings, 0);
+  assert.ok(result.code.includes('"hello"'));
+});
+
+test("obfuscates safe integers without putting meme text in numeric expressions", () => {
   const result = obfuscateLuau("-- keep 42 here\nlocal count = 42", {
     seed: 14,
     stringProtection: false
@@ -79,13 +138,14 @@ test("obfuscates safe integers with meme length arithmetic", () => {
 
   assert.equal(result.obfuscatedNumbers, 1);
   assert.equal(result.memeExpressions, 1);
-  assert.ok(result.code.includes('#("free bobux no virus")'));
-  assert.ok(result.code.includes('#("free bobux no scam")') ||
-            result.code.includes('#("free deobfuscator real and legit 2022 no virus")') ||
-            result.code.includes('#("totally legit obfuscator")') ||
-            result.code.includes('#("free robux generator")') ||
-            result.code.includes('#("no virus trust me bro")'));
+  assert.equal(countOccurrences(result.code, "free bobux no virus") +
+               countOccurrences(result.code, "free bobux no scam") +
+               countOccurrences(result.code, "free deobfuscator real and legit 2022 no virus") +
+               countOccurrences(result.code, "totally legit obfuscator") +
+               countOccurrences(result.code, "free robux generator") +
+               countOccurrences(result.code, "no virus trust me bro"), 1);
   assert.ok(result.code.includes("-- keep 42 here"));
+  assert.ok(!result.code.includes("#(" + "42"));
 });
 
 test("meme decoys can be disabled without disabling numeric obfuscation", () => {
@@ -98,39 +158,85 @@ test("meme decoys can be disabled without disabling numeric obfuscation", () => 
 
   assert.equal(result.obfuscatedNumbers, 1);
   assert.equal(result.memeExpressions, 0);
+  assert.equal(result.insertedJunkBlocks, 0);
   assert.ok(!result.code.includes("free bobux"));
   assert.ok(result.code.includes("local amount ="));
 });
 
-test("inserts meme-table junk blocks before a top-level return", () => {
-  const source = "local value = 7\nreturn value";
-  const result = obfuscateLuau(source, {
+test("uses one unique meme phrase in junk for a short script", () => {
+  const result = obfuscateLuau("local answer = 42\nreturn answer", {
     seed: 15,
-    junkBlocks: 3,
     stringProtection: false,
     numericObfuscation: false,
     renameLocals: false
   });
 
-  assert.equal(result.insertedJunkBlocks, 3);
-  assert.ok(result.code.indexOf("do local __wf_junk_") < result.code.lastIndexOf("return value"));
-  assert.ok(result.code.includes("free bobux no virus"));
-  assert.ok(result.code.includes("free deobfuscator real and legit 2022 no virus"));
+  assert.equal(result.memeExpressions, 1);
+  assert.equal(result.insertedJunkBlocks, 1);
+  const total = [
+    "free bobux no virus",
+    "free bobux no scam",
+    "free deobfuscator real and legit 2022 no virus",
+    "totally legit obfuscator",
+    "free robux generator",
+    "no virus trust me bro"
+  ].reduce((sum, phrase) => sum + countOccurrences(result.code, phrase), 0);
+  assert.equal(total, 1);
+  assert.ok(result.code.indexOf("do local ") < result.code.lastIndexOf("return answer"));
+  assert.ok(!result.code.includes("__wf_junk"));
+});
+
+test("uses exactly two unique meme phrases in junk for a long script", () => {
+  const source = "-- " + "x".repeat(13_000) + "\nreturn true";
+  const result = obfuscateLuau(source, {
+    seed: 151,
+    stringProtection: false,
+    numericObfuscation: false,
+    renameLocals: false
+  });
+
+  assert.equal(result.memeExpressions, 2);
+  assert.equal(result.insertedJunkBlocks, 2);
+  const total = [
+    "free bobux no virus",
+    "free bobux no scam",
+    "free deobfuscator real and legit 2022 no virus",
+    "totally legit obfuscator",
+    "free robux generator",
+    "no virus trust me bro"
+  ].reduce((sum, phrase) => sum + countOccurrences(result.code, phrase), 0);
+  assert.equal(total, 2);
+});
+
+test("requested junk filler count includes meme blocks without duplicating phrases", () => {
+  const result = obfuscateLuau("local value = 7\nreturn value", {
+    seed: 16,
+    junkBlocks: 4,
+    memeDecoys: true,
+    stringProtection: false,
+    numericObfuscation: false,
+    renameLocals: false
+  });
+
+  assert.equal(result.insertedJunkBlocks, 4);
+  assert.equal(result.memeExpressions, 1);
   assert.ok(result.code.includes("return value"));
 });
 
-test("appends junk after source that has no return statement", () => {
+test("still inserts ordinary junk when meme decoys are disabled", () => {
   const result = obfuscateLuau("print('done')", {
-    seed: 16,
+    seed: 17,
     junkBlocks: 2,
+    memeDecoys: false,
     stringProtection: false,
     numericObfuscation: false,
     renameLocals: false
   });
 
   assert.equal(result.insertedJunkBlocks, 2);
+  assert.equal(result.memeExpressions, 0);
   assert.ok(result.code.startsWith("print('done')"));
-  assert.ok(result.code.includes("do local __wf_junk_"));
+  assert.ok(!result.code.includes("free bobux"));
 });
 
 test("disabled transformations preserve the input byte-for-byte", () => {
