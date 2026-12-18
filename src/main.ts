@@ -13,6 +13,9 @@ function getElement<T extends HTMLElement>(id: string): T {
 const sourceInput = getElement<HTMLTextAreaElement>("source");
 const outputInput = getElement<HTMLTextAreaElement>("output");
 const renameLocalsInput = getElement<HTMLInputElement>("renameLocals");
+const stringProtectionInput = getElement<HTMLInputElement>("stringProtection");
+const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation");
+const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
 const status = getElement<HTMLDivElement>("status");
@@ -26,19 +29,32 @@ obfuscateButton.addEventListener("click", () => {
     return;
   }
 
+  const junkBlocks = Number(junkBlocksInput.value);
+
+  if (!Number.isInteger(junkBlocks) || junkBlocks < 0 || junkBlocks > 50) {
+    outputInput.value = "";
+    status.textContent = "Junk blocks must be between 0 and 50.";
+    return;
+  }
+
   obfuscateButton.disabled = true;
   status.textContent = "Parsing and transforming Luau...";
 
   try {
     const result = obfuscateLuau(source, {
-      renameLocals: renameLocalsInput.checked
+      renameLocals: renameLocalsInput.checked,
+      stringProtection: stringProtectionInput.checked,
+      numericObfuscation: numericObfuscationInput.checked,
+      junkBlocks
     });
 
     outputInput.value = result.code;
     status.textContent =
-      "Completed. Renamed " +
-      result.renamedBindings +
-      " local binding(s). Formatting and comments were preserved.";
+      "Completed · " +
+      result.renamedBindings + " locals · " +
+      result.protectedStrings + " strings · " +
+      result.obfuscatedNumbers + " numbers · " +
+      result.insertedJunkBlocks + " junk blocks.";
   } catch (error) {
     outputInput.value = "";
     const message = error instanceof Error ? error.message : String(error);

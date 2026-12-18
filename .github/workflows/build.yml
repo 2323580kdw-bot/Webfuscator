@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - typescript-migration
+      - engine-features
     paths:
       - "src/**"
       - "tests/**"
@@ -14,8 +15,6 @@ on:
       - "tsconfig.json"
       - "README.md"
       - ".github/workflows/build.yml"
-      - "Cargo.toml"
-      - ".github/workflows/build-wasm.yml"
   pull_request:
     branches:
       - main
@@ -38,7 +37,7 @@ jobs:
           node-version: "22"
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Type-check TypeScript
         run: npm run typecheck
