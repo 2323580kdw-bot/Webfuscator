@@ -131,12 +131,12 @@ function hasDirectStringLibraryWrite(source: string): boolean {
   ]);
 
   for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index];
+    const token = tokens[index] as { type: string; value?: string };
     if (token.type !== "Identifier" || token.value !== "string") continue;
 
-    const next = tokens[index + 1];
-    const afterNext = tokens[index + 2];
-    const afterAfterNext = tokens[index + 3];
+    const next = tokens[index + 1] as { type: string; value?: string } | undefined;
+    const afterNext = tokens[index + 2] as { type: string; value?: string } | undefined;
+    const afterAfterNext = tokens[index + 3] as { type: string; value?: string } | undefined;
 
     if (next && writeOperators.has(next.value)) {
       return true;
