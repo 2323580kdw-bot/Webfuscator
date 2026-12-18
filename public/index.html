@@ -1,12 +1,375 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Webfuscator</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Webfuscator | Luau Obfuscator</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #09090d;
+    color: #eeeeF5;
+    font-family: Inter, Arial, sans-serif;
+    min-height: 100vh;
+}
+
+header {
+    height: 72px;
+    border-bottom: 1px solid #20202a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 7%;
+}
+
+.logo {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -1px;
+}
+
+.logo span {
+    color: #9874ff;
+}
+
+.version {
+    color: #9995aa;
+    font-size: 12px;
+    border: 1px solid #292735;
+    padding: 7px 12px;
+    border-radius: 20px;
+}
+
+main {
+    max-width: 1250px;
+    margin: 65px auto;
+    padding: 0 25px;
+}
+
+.hero {
+    text-align: center;
+    margin-bottom: 42px;
+}
+
+.hero h1 {
+    font-size: 42px;
+    letter-spacing: -2px;
+    margin-bottom: 12px;
+}
+
+.hero h1 span {
+    color: #9874ff;
+}
+
+.hero p {
+    color: #888597;
+    font-size: 14px;
+}
+
+.workspace {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+
+.panel {
+    background: #111117;
+    border: 1px solid #252530;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.panel-header {
+    height: 52px;
+    padding: 0 17px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #252530;
+}
+
+.panel-title {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.tag {
+    font-size: 11px;
+    color: #a78bfa;
+    background: #211a36;
+    padding: 5px 9px;
+    border-radius: 5px;
+}
+
+textarea {
+    width: 100%;
+    height: 340px;
+    background: transparent;
+    color: #d9d5e8;
+    border: none;
+    outline: none;
+    resize: vertical;
+    padding: 20px;
+    font: 13px/1.8 Consolas, monospace;
+}
+
+textarea::placeholder {
+    color: #555261;
+}
+
+.output {
+    color: #a99fce;
+}
+
+.settings {
+    margin-top: 22px;
+    padding: 22px;
+    background: #111117;
+    border: 1px solid #252530;
+    border-radius: 12px;
+}
+
+.settings h3 {
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.setting-info strong {
+    font-size: 13px;
+    display: block;
+    margin-bottom: 6px;
+}
+
+.setting-info p {
+    font-size: 11px;
+    color: #858193;
+}
+
+input[type="number"] {
+    width: 85px;
+    padding: 10px;
+    color: white;
+    background: #191820;
+    border: 1px solid #34303f;
+    border-radius: 7px;
+    outline: none;
+}
+
+.actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 22px;
+}
+
+button {
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    padding: 13px 25px;
+    font-size: 13px;
+    font-weight: 700;
+    transition: .2s;
+}
+
+.primary {
+    color: white;
+    background: #8059e9;
+}
+
+.primary:hover {
+    background: #9676f5;
+}
+
+.secondary {
+    color: #ddd8ee;
+    background: #1c1b25;
+    border: 1px solid #34303f;
+}
+
+.secondary:hover {
+    background: #292635;
+}
+
+.status {
+    text-align: center;
+    color: #888597;
+    font-size: 12px;
+    margin-top: 20px;
+    min-height: 18px;
+}
+
+footer {
+    text-align: center;
+    color: #625e70;
+    font-size: 11px;
+    padding: 35px;
+}
+
+@media(max-width: 750px) {
+    .workspace {
+        grid-template-columns: 1fr;
+    }
+
+    .hero h1 {
+        font-size: 32px;
+    }
+
+    main {
+        margin-top: 40px;
+    }
+}
+</style>
 </head>
+
 <body>
-    <h1>Webfuscator</h1>
-    <p>Luau Obfuscator</p>
+
+<header>
+    <div class="logo">Web<span>fuscator</span></div>
+    <div class="version">VERSION 0.1.0</div>
+</header>
+
+<main>
+
+    <section class="hero">
+        <h1>Luau <span>Obfuscator</span></h1>
+        <p>Advanced Luau source code protection.</p>
+    </section>
+
+    <section class="workspace">
+
+        <div class="panel">
+            <div class="panel-header">
+                <span class="panel-title">Input Source</span>
+                <span class="tag">LUAU</span>
+            </div>
+
+            <textarea id="source"
+                placeholder="Paste your Luau source code here..."></textarea>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <span class="panel-title">Obfuscated Output</span>
+                <span class="tag">OUTPUT</span>
+            </div>
+
+            <textarea id="output"
+                class="output"
+                placeholder="Your output will appear here..."
+                readonly></textarea>
+        </div>
+
+    </section>
+
+    <section class="settings">
+        <h3>Protection Settings</h3>
+
+        <div class="setting-row">
+            <div class="setting-info">
+                <strong>Junk Code</strong>
+                <p>Configure the number of generated junk blocks.</p>
+            </div>
+
+            <input
+                type="number"
+                id="junkCount"
+                value="10"
+                min="0"
+                max="100">
+        </div>
+    </section>
+
+    <div class="actions">
+        <button class="primary" onclick="obfuscate()">
+            Obfuscate Code
+        </button>
+
+        <button class="secondary" onclick="copyOutput()">
+            Copy Output
+        </button>
+    </div>
+
+    <div class="status" id="status">
+        Engine initialization pending.
+    </div>
+
+</main>
+
+<footer>
+    Webfuscator &copy; 2026 — Luau Obfuscation Engine
+</footer>
+
+<script type="module">
+let engine = null;
+
+const status = document.getElementById("status");
+
+try {
+    const wasm = await import("./pkg/webfuscator.js");
+    await wasm.default();
+    engine = wasm;
+    status.textContent = "Webfuscator engine loaded successfully.";
+} catch (error) {
+    status.textContent = "Engine not connected yet. WASM build required.";
+}
+
+window.obfuscate = function() {
+    const source = document.getElementById("source").value;
+    const count = Number(document.getElementById("junkCount").value);
+
+    if (!source.trim()) {
+        status.textContent = "Please enter Luau source code.";
+        return;
+    }
+
+    if (!Number.isInteger(count) || count < 0 || count > 100) {
+        status.textContent = "Junk count must be between 0 and 100.";
+        return;
+    }
+
+    if (!engine) {
+        status.textContent = "Rust WASM engine is not connected yet.";
+        return;
+    }
+
+    try {
+        document.getElementById("output").value =
+            engine.obfuscate(source, 12345678, count);
+
+        status.textContent = "Obfuscation completed.";
+    } catch (error) {
+        status.textContent = "Obfuscation failed: " + error.message;
+    }
+};
+
+window.copyOutput = async function() {
+    const output = document.getElementById("output").value;
+
+    if (!output) {
+        status.textContent = "Nothing to copy.";
+        return;
+    }
+
+    await navigator.clipboard.writeText(output);
+    status.textContent = "Output copied successfully.";
+};
+</script>
+
 </body>
 </html>
