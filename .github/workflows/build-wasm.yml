@@ -10,6 +10,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/build-wasm.yml'
+
   workflow_dispatch:
 
 permissions:
@@ -32,7 +33,13 @@ jobs:
         run: cargo install wasm-pack --locked
 
       - name: Build WebAssembly
-        run: wasm-pack build --target web --out-dir public/pkg
+        run: wasm-pack build --target web --release --out-dir public/pkg
+
+      - name: Verify WASM output
+        run: |
+          test -f public/pkg/webfuscator.js
+          test -f public/pkg/webfuscator_bg.wasm
+          ls -lh public/pkg/
 
       - name: Commit WASM files
         uses: stefanzweifel/git-auto-commit-action@v5
