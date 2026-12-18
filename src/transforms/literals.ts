@@ -138,14 +138,14 @@ function hasDirectStringLibraryWrite(source: string): boolean {
     const afterNext = tokens[index + 2] as { type: string; value?: string } | undefined;
     const afterAfterNext = tokens[index + 3] as { type: string; value?: string } | undefined;
 
-    if (next && writeOperators.has(next.value)) {
+    if (typeof next?.value === "string" && writeOperators.has(next.value)) {
       return true;
     }
 
     if (
       next?.value === "." &&
       afterNext?.value === "char" &&
-      afterAfterNext &&
+      typeof afterAfterNext?.value === "string" &&
       writeOperators.has(afterAfterNext.value)
     ) {
       return true;
