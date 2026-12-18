@@ -1,4 +1,5 @@
 import { analyzeScopes, tokenize, type Program } from "luau-parser";
+import { createUniqueNameGenerator } from "./names";
 
 type NamedNode = {
   name: string;
@@ -87,19 +88,9 @@ export function renameLocalBindings(
       .map((token) => token.value)
   );
   const random = makeRandom(seed);
+  const nextName = createUniqueNameGenerator(random, usedNames);
   const edits = new Map<number, Edit>();
   let renamedBindings = 0;
-
-  const createName = (): string => {
-    let candidate = "";
-
-    do {
-      candidate = "__wf_" + random().toString(36);
-    } while (usedNames.has(candidate));
-
-    usedNames.add(candidate);
-    return candidate;
-  };
 
   for (const binding of analysis.bindings.values()) {
     // Globals and the implicit method receiver are intentionally untouched.
@@ -112,7 +103,7 @@ export function renameLocalBindings(
       continue;
     }
 
-    const newName = createName();
+    const newName = nextName();
     const nodes: NamedNode[] = [
       binding.declarationNode,
       ...binding.references
