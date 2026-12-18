@@ -53,16 +53,15 @@ export function obfuscateLuau(
   let insertedJunkBlocks = 0;
 
   // Literal rewriting runs against original scopes, before local renaming.
+  // Number expressions are independent from meme/junk generation.
   const literals = transformLiterals(code, program, seed, {
     strings: options.stringProtection !== false,
-    numbers: options.numericObfuscation !== false,
-    memeDecoys: options.memeDecoys !== false
+    numbers: options.numericObfuscation !== false
   });
 
   code = literals.code;
   protectedStrings = literals.protectedStrings;
   obfuscatedNumbers = literals.obfuscatedNumbers;
-  memeExpressions = literals.memeExpressions;
   program = parse(code, { syntax: "luau" });
 
   if (options.renameLocals !== false) {
@@ -72,7 +71,9 @@ export function obfuscateLuau(
     program = parse(code, { syntax: "luau" });
   }
 
-  if (junkBlocks > 0) {
+  // Meme phrases are emitted only as part of junk, even when the requested
+  // filler count is zero. Short scripts receive one phrase; long scripts two.
+  if (junkBlocks > 0 || options.memeDecoys !== false) {
     const junk = insertHarmlessJunk(
       code,
       program,
@@ -82,6 +83,7 @@ export function obfuscateLuau(
     );
     code = junk.code;
     insertedJunkBlocks = junk.insertedBlocks;
+    memeExpressions = junk.memeExpressions;
   }
 
   // Fail closed: every generated result must remain syntactically valid Luau.
