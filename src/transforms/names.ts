@@ -1,7 +1,7 @@
 const KEYWORDS = new Set([
   "and", "break", "continue", "do", "else", "elseif", "end", "export",
   "false", "for", "function", "if", "in", "local", "nil", "not", "or",
-  "repeat", "return", "then", "true", "type", "until", "while"
+  "repeat", "return", "then", "true", "type", "until", "while", "const", "declare"
 ]);
 
 // Never generate a local that could shadow a standard Luau or Roblox global.
@@ -10,7 +10,7 @@ const RUNTIME_GLOBALS = new Set([
   "assert", "bit32", "buffer", "BrickColor", "CFrame", "Color3", "coroutine",
   "debug", "delay", "Enum", "error", "game", "getfenv", "getmetatable",
   "Instance", "ipairs", "math", "next", "os", "pairs", "pcall", "print",
-  "printidentity", " rawequal", "rawget", "rawlen", "rawset", "require",
+  "printidentity", "rawequal", "rawget", "rawlen", "rawset", "require",
   "select", "setfenv", "setmetatable", "spawn", "string", "table", "task",
   "tick", "time", "tonumber", "tostring", "type", "typeof", "UDim", "UDim2",
   "unpack", "utf8", "Vector2", "Vector3", "Vector2int16", "Vector3int16",
