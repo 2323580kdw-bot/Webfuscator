@@ -104,7 +104,7 @@ export function insertHarmlessJunk(
           JSON.stringify(third) +
           ") - #(" +
           JSON.stringify(first) +
-          ")) } end"
+          "))) } end"
       );
     } else {
       blocks.push("do local " + name + " = " + value + " end");
