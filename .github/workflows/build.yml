@@ -1,0 +1,60 @@
+name: Build Webfuscator
+
+on:
+  push:
+    branches:
+      - main
+      - typescript-migration
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "public/index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "README.md"
+      - ".github/workflows/build.yml"
+      - "Cargo.toml"
+      - ".github/workflows/build-wasm.yml"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check TypeScript
+        run: npm run typecheck
+
+      - name: Run engine tests
+        run: npm test
+
+      - name: Build browser bundle
+        run: npm run build
+
+      - name: Verify browser bundle
+        run: test -s public/app.js
+
+      - name: Commit generated files
+        if: github.event_name == 'push'
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "Build Webfuscator browser bundle"
+          file_pattern: public/app.js package-lock.json

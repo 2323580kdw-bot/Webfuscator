@@ -1,0 +1,20 @@
+{
+  "name": "webfuscator",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --minify --format=esm --target=es2022 --outfile=public/app.js",
+    "build:test": "node -e \"require('node:fs').mkdirSync('.tmp',{recursive:true})\" && esbuild src/engine.ts --bundle --platform=node --format=esm --target=node22 --outfile=.tmp/engine.mjs",
+    "test": "npm run build:test && node --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "ci": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "luau-parser": "git+https://github.com/Uav3537/luau-parser.git#9ef5fc0628fe702e9be68fcd90f46cc33d2a4e55"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7",
+    "typescript": "5.9.3"
+  }
+}
