@@ -41,10 +41,10 @@ test("renames shadowed locals to different identifiers", () => {
 test("handles typed parameters and Luau-specific syntax", () => {
   const source = [
     "local function greet(name: string): string",
-    "    local message = \"Hello, \" .. name",
+    "    local message = 'Hello, ' .. name",
     "    return message",
     "end",
-    "print(greet(\"Luau\"))"
+    "print(greet('Luau'))"
   ].join("\n");
 
   const result = obfuscateLuau(source, { seed: 42 });
@@ -53,17 +53,83 @@ test("handles typed parameters and Luau-specific syntax", () => {
   assert.ok(result.code.includes(" .. "));
 });
 
-test("disabled local renaming leaves the original input byte-for-byte unchanged", () => {
+test("protects supported ASCII string literals", () => {
+  const result = obfuscateLuau('local greeting = "hello"; print(greeting)', {
+    seed: 12
+  });
+
+  assert.equal(result.protectedStrings, 1);
+  assert.ok(result.code.includes("string.char(104,101,108,108,111)"));
+  assert.ok(!result.code.includes('"hello"'));
+});
+
+test("does not rewrite strings when the original source shadows string", () => {
+  const source = 'local string = {}; local greeting = "hello"; print(greeting)';
+  const result = obfuscateLuau(source, { seed: 13 });
+
+  assert.equal(result.protectedStrings, 0);
+  assert.ok(result.code.includes('"hello"'));
+});
+
+test("obfuscates safe integer literals without changing comments", () => {
+  const result = obfuscateLuau("-- keep 42 here\nlocal count = 42", {
+    seed: 14,
+    stringProtection: false
+  });
+
+  assert.equal(result.obfuscatedNumbers, 1);
+  assert.ok(result.code.includes("((42+"));
+  assert.ok(result.code.includes("-- keep 42 here"));
+});
+
+test("inserts isolated junk blocks before a top-level return", () => {
+  const source = "local value = 7\nreturn value";
+  const result = obfuscateLuau(source, {
+    seed: 15,
+    junkBlocks: 3,
+    stringProtection: false,
+    numericObfuscation: false,
+    renameLocals: false
+  });
+
+  assert.equal(result.insertedJunkBlocks, 3);
+  assert.ok(result.code.indexOf("do local __wf_junk_") < result.code.lastIndexOf("return value"));
+  assert.ok(result.code.includes("return value"));
+});
+
+test("appends junk after source that has no return statement", () => {
+  const result = obfuscateLuau("print('done')", {
+    seed: 16,
+    junkBlocks: 2,
+    stringProtection: false,
+    numericObfuscation: false,
+    renameLocals: false
+  });
+
+  assert.equal(result.insertedJunkBlocks, 2);
+  assert.ok(result.code.startsWith("print('done')"));
+  assert.ok(result.code.includes("do local __wf_junk_"));
+});
+
+test("disabled transformations preserve the input byte-for-byte", () => {
   const source = "--!strict\r\nlocal untouched = 1\r\nprint(untouched)\r\n";
   const result = obfuscateLuau(source, {
     renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
     seed: 1
   });
 
   assert.equal(result.code, source);
   assert.equal(result.renamedBindings, 0);
+  assert.equal(result.protectedStrings, 0);
+  assert.equal(result.obfuscatedNumbers, 0);
 });
 
 test("rejects invalid Luau instead of returning changed output", () => {
   assert.throws(() => obfuscateLuau("local ="));
+});
+
+test("rejects junk counts outside the supported range", () => {
+  assert.throws(() => obfuscateLuau("print('ok')", { junkBlocks: 51 }));
 });

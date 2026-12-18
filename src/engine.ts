@@ -1,14 +1,22 @@
 import { parse } from "luau-parser";
 import { renameLocalBindings } from "./transforms/rename-locals";
+import { transformLiterals } from "./transforms/literals";
+import { insertHarmlessJunk } from "./transforms/junk";
 
 export interface ObfuscationOptions {
   renameLocals?: boolean;
+  stringProtection?: boolean;
+  numericObfuscation?: boolean;
+  junkBlocks?: number;
   seed?: number;
 }
 
 export interface ObfuscationResult {
   code: string;
   renamedBindings: number;
+  protectedStrings: number;
+  obfuscatedNumbers: number;
+  insertedJunkBlocks: number;
 }
 
 function createSeed(): number {
@@ -23,24 +31,57 @@ export function obfuscateLuau(
     throw new TypeError("Input source must be a string.");
   }
 
-  // Parse before changing anything. Invalid or unsupported syntax is reported
-  // instead of being passed through a potentially unsafe text replacement.
-  const program = parse(source, { syntax: "luau" });
-
-  if (options.renameLocals === false) {
-    return { code: source, renamedBindings: 0 };
-  }
-
   const seed = options.seed === undefined ? createSeed() : options.seed;
 
   if (!Number.isInteger(seed)) {
     throw new TypeError("The random seed must be an integer.");
   }
 
-  const result = renameLocalBindings(source, program, seed);
+  const junkBlocks = options.junkBlocks ?? 0;
+  if (!Number.isInteger(junkBlocks) || junkBlocks < 0 || junkBlocks > 50) {
+    throw new RangeError("Junk block count must be between 0 and 50.");
+  }
 
-  // Verify the transformed result before returning it to the user.
-  parse(result.code, { syntax: "luau" });
+  let program = parse(source, { syntax: "luau" });
+  let code = source;
+  let renamedBindings = 0;
+  let protectedStrings = 0;
+  let obfuscatedNumbers = 0;
+  let insertedJunkBlocks = 0;
 
-  return result;
+  // Literal rewriting must run against the original scopes. A local named
+  // string must not be renamed away before string-library shadowing is checked.
+  const literals = transformLiterals(code, program, seed, {
+    strings: options.stringProtection !== false,
+    numbers: options.numericObfuscation !== false
+  });
+
+  code = literals.code;
+  protectedStrings = literals.protectedStrings;
+  obfuscatedNumbers = literals.obfuscatedNumbers;
+  program = parse(code, { syntax: "luau" });
+
+  if (options.renameLocals !== false) {
+    const renamed = renameLocalBindings(code, program, seed);
+    code = renamed.code;
+    renamedBindings = renamed.renamedBindings;
+    program = parse(code, { syntax: "luau" });
+  }
+
+  if (junkBlocks > 0) {
+    const junk = insertHarmlessJunk(code, program, seed, junkBlocks);
+    code = junk.code;
+    insertedJunkBlocks = junk.insertedBlocks;
+  }
+
+  // Fail closed: every output must remain syntactically valid Luau.
+  parse(code, { syntax: "luau" });
+
+  return {
+    code,
+    renamedBindings,
+    protectedStrings,
+    obfuscatedNumbers,
+    insertedJunkBlocks
+  };
 }
