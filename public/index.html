@@ -44,7 +44,7 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
 <body>
 <header>
   <div class="logo">Web<span>fuscator</span></div>
-  <div class="version">VERSION 0.3.1 · TYPESCRIPT</div>
+  <div class="version">VERSION 0.4.0 · TYPESCRIPT</div>
 </header>
 <main>
   <section class="hero">
@@ -73,16 +73,16 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
         <label class="toggle"><input type="checkbox" id="stringProtection" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Numeric Obfuscation</strong><p>Transforms safe integers with arithmetic expressions.</p></div>
+        <div class="setting-info"><strong>Numeric Obfuscation</strong><p>Transforms safe integers with varied arithmetic (independent from meme text).</p></div>
         <label class="toggle"><input type="checkbox" id="numericObfuscation" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Meme Decoy Strings</strong><p>Mixes fake “free bobux no virus” phrases into length-based arithmetic.</p></div>
+        <div class="setting-info"><strong>Meme Decoy Strings</strong><p>Places one phrase in junk (two for large scripts); never repeats the same phrase.</p></div>
         <label class="toggle"><input type="checkbox" id="memeDecoys" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Junk Blocks</strong><p>Isolated table and arithmetic decoys (maximum 50).</p></div>
-        <input type="number" id="junkBlocks" value="0" min="0" max="50" aria-label="Junk block count">
+        <div class="setting-info"><strong>Junk Blocks</strong><p>Isolated filler blocks; troll phrases stay inside these blocks.</p></div>
+        <input type="number" id="junkBlocks" value="1" min="0" max="50" aria-label="Junk block count">
       </div>
     </div>
   </section>
