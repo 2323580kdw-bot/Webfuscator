@@ -34,11 +34,11 @@ test("renames shadowed locals to different identifiers", () => {
   ].join("\n");
 
   const result = obfuscateLuau(source, { seed: 98765 });
-  const junkStart = result.code.indexOf("\\ndo local ");
+  const junkStart = result.code.indexOf("\ndo local ");
   const transformedProgram =
     junkStart >= 0 ? result.code.slice(0, junkStart) : result.code;
   const names = [
-    ...transformedProgram.matchAll(/local\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=/g)
+    ...transformedProgram.matchAll(/local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=/g)
   ].map((match) => match[1]);
 
   assert.equal(result.renamedBindings, 2);
