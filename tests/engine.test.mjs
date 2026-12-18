@@ -92,7 +92,8 @@ test("meme decoys can be disabled without disabling numeric obfuscation", () => 
   const result = obfuscateLuau("local amount = 17", {
     seed: 33,
     memeDecoys: false,
-    stringProtection: false
+    stringProtection: false,
+    renameLocals: false
   });
 
   assert.equal(result.obfuscatedNumbers, 1);
