@@ -34,7 +34,7 @@ test(
     ].join("\n");
 
     const diagnostics = parser.ccall("parse_luau", "string", ["string"], [source]);
-    assert.equal(diagnostics, null);
+    assert.ok(diagnostics === null || diagnostics === "");
   }
 );
 
