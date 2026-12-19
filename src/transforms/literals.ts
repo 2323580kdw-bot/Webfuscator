@@ -256,7 +256,7 @@ export function transformLiterals(
       const bytes = Array.from(literal.value, (character) =>
         character.charCodeAt(0)
       );
-      const replacement = "string.char(" + bytes.join(",") + ")";
+      const replacement = "(string.char(" + bytes.join(",") + "))";
 
       edits.push({
         start,
