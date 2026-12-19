@@ -145,7 +145,12 @@ export function insertHarmlessJunk(
 
   const longSource = source.length >= 12_000 || tokens.length >= 1_500;
   const defaultCount = randomJunk ? (longSource ? 2 : 1) : 0;
-  const count = Math.max(requestedBlocks, defaultCount);
+  const count = rustGeneratedBlocks !== undefined
+    ? rustGeneratedBlocks.length
+    : Math.max(requestedBlocks, defaultCount);
+  if (count < requestedBlocks || count > 50) {
+    throw new Error("Rust junk generator returned an unexpected block count.");
+  }
   if (count === 0) {
     return { code: source, insertedBlocks: 0, memeExpressions: 0 };
   }
