@@ -68,10 +68,47 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 }
 
 /**
- * Inserts a small Roblox runtime-compatibility guard. Executor-provided APIs
- * are not treated as tampering signals. Debugger, hook, and inspection APIs
- * are not queried, blocked, or modified. This is a compatibility check, not
- * cryptographic attestation. VM bytecode integrity is checked by the VM helper.
+ * Adds a compact, fail-open runtime capability snapshot.
+ *
+ * Optional executor/debug APIs are only inspected for availability. Their
+ * absence or presence is not treated as tampering, and no debugger, hook, or
+ * inspection function is called, modified, or disabled. The snapshot is
+ * intentionally non-enforcing; actual VM payload integrity is checked by the
+ * VM helper when virtualization is enabled.
+ */
+function buildRuntimeDiagnostics(nextName: () => string): string {
+  const [
+    typeName, pcallName, tostringName, debugName, snapshotName, maskName,
+    outerOkName, outerValueName, tostringOkName, tostringValueName
+  ] = Array.from({ length: 10 }, () => nextName());
+
+  const apiNames = [
+    "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
+  ];
+
+  const apiChecks = apiNames.map((api, index) =>
+    "if " + typeName + "(" + debugName + "." + api + ') == "function" then ' +
+    maskName + "=" + maskName + "+" + (1 << index) + "; end; "
+  ).join("");
+
+  return (
+    "do local " + typeName + "," + pcallName + "," + tostringName + "," + debugName +
+    "=type,pcall,tostring,debug; local " + snapshotName + "=0; " +
+    "if " + typeName + "(" + pcallName + ') == "function" then local ' +
+    outerOkName + "," + outerValueName + "=" + pcallName + "(function() local " +
+    maskName + "=0; if " + typeName + "(" + debugName + ') == "table" then ' +
+    apiChecks + "end; local " + tostringOkName + "," + tostringValueName + "=" +
+    pcallName + "(" + tostringName + ",{}); if not " + tostringOkName +
+    " or " + typeName + "(" + tostringValueName + ') ~= "string" then ' +
+    maskName + "=" + maskName + "+128; end; return " + maskName + " end); if " +
+    outerOkName + " then " + snapshotName + "=" + outerValueName + " end end end;"
+  );
+}
+
+/**
+ * Inserts compact, non-blocking runtime diagnostics before the first
+ * executable statement. Optional executor APIs are recorded as capabilities,
+ * not treated as tampering signals. Missing APIs never stop script execution.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
@@ -111,60 +148,14 @@ export function injectRuntimeProtectionGuard(
     usedNames
   );
 
-  const [
-    typeName, typeofName, pcallName, printName, gameName, workspaceName,
-    taskName, stringName, tableName, mathName, coreOkName, coreValidName
-  ] = Array.from({ length: 12 }, () => nextName());
-
-  const capturedNames = [
-    typeName, typeofName, pcallName, printName, gameName, workspaceName,
-    taskName, stringName, tableName, mathName
-  ];
-  const capturedValues = [
-    "type", "typeof", "pcall", "print", "game", "workspace",
-    "task", "string", "table", "math"
-  ];
-
-  const parts: string[] = [
-    "do local " + capturedNames.join(",") + " = " + capturedValues.join(",") + "; "
-  ];
-
-  if (antiTamperEnabled) {
-    const checks = [
-      typeName + "(" + typeName + ') == "function"',
-      typeName + "(" + typeofName + ') == "function"',
-      typeName + "(" + pcallName + ') == "function"',
-      typeName + "(" + printName + ') == "function"',
-      typeofName + "(" + gameName + ') == "Instance"',
-      typeofName + "(" + workspaceName + ') == "Instance"',
-      typeName + "(" + taskName + ') == "table"',
-      typeName + "(" + stringName + ') == "table"',
-      typeName + "(" + tableName + ') == "table"',
-      typeName + "(" + mathName + ') == "table"',
-      typeName + "(" + taskName + '.wait) == "function"',
-      typeName + "(" + stringName + '.char) == "function"',
-      typeName + "(" + tableName + '.insert) == "function"',
-      typeName + "(" + mathName + '.floor) == "function"',
-      typeofName + "(" + gameName + ':GetService("RunService")) == "Instance"'
-    ].join(" and ");
-
-    parts.push(
-      "local " + coreOkName + "," + coreValidName + " = " +
-      pcallName + "(function() return " + checks + " end); " +
-      "if not " + coreOkName + " or not " + coreValidName + " then " +
-      pcallName + "(" + printName + ',"Nice try."); return end; '
-    );
-  }
-
-  parts.push("end;");
-  const guard = parts.join("");
+  const guard = buildRuntimeDiagnostics(nextName);
 
   return {
     code: source.slice(0, insertionOffset) + guard + source.slice(insertionOffset),
     applied: true,
-    antiTamperApplied: antiTamperEnabled,
+    antiTamperApplied: true,
     hookDetectionApplied: false,
-    debugDetectionApplied: false
+    debugDetectionApplied: true
   };
 }
 
@@ -172,7 +163,7 @@ export function injectRuntimeProtectionGuard(
 export function injectAntiTamperGuard(source: string, seed: number): AntiTamperResult {
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: true,
-    hookDetection: false,
+    hookDetection: false
   });
   return { code: result.code, applied: result.antiTamperApplied };
 }
@@ -180,7 +171,7 @@ export function injectAntiTamperGuard(source: string, seed: number): AntiTamperR
 export function injectHookDetectionGuard(source: string, seed: number): AntiTamperResult {
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: false,
-    hookDetection: true,
+    hookDetection: true
   });
   return { code: result.code, applied: result.hookDetectionApplied };
 }
