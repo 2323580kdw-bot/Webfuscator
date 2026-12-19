@@ -14,6 +14,7 @@ test("anti-tamper guard is enabled by default and inserted before user code", ()
   const result = obfuscateLuau("--!strict\nprint('hello')", minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
+  assert.equal(result.debugDetectionApplied, false);
   assert.ok(result.code.startsWith("--!strict\n"));
   assert.ok(result.code.includes("Nice try."));
   assert.ok(result.code.includes('GetService("RunService")'));
@@ -77,7 +78,10 @@ test("hook environment detection can be disabled independently", () => {
 });
 
 test("debug environment detection includes the requested runtime probes", () => {
-  const result = obfuscateLuau("print('hello')", minimalOptions);
+  const result = obfuscateLuau("print('hello')", {
+    ...minimalOptions,
+    debugDetection: true
+  });
 
   assert.equal(result.debugDetectionApplied, true);
   assert.ok(result.code.includes(".gethook"));
