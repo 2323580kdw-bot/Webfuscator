@@ -20,7 +20,7 @@ The user does not need Rust, C++, CMake, or Emscripten installed locally. The ho
 - **Meme decoys:** one unique phrase is placed inside junk for ordinary scripts, and two for larger scripts (12 KB or 1,500+ tokens). The phrases occur only in junk blocks.
 - **Junk blocks:** isolated local table/arithmetic expressions are inserted before a final top-level return when possible.
 - **Anti-tamper:** enabled by default; inserts a randomized-name guard before the first executable statement. It validates core Luau/Roblox runtime APIs and checks that `RunService` can be obtained. If validation fails, it prints `Nice try.` and exits the protected script. The UI includes an opt-out toggle.
-- **Hook environment indicators:** enabled by default as a separate option; checks for common non-Roblox globals such as `getgenv`, `hookfunction`, `hookmetamethod`, `getrawmetatable`, `newcclosure`, and `checkcaller`. If one is present, it prints `Nice try.` and exits the protected script. This is a heuristic for a modified runtime, not proof that a function was hooked; custom environments can cause false positives.
+- **Hook environment indicators:** enabled by default as a separate option; checks for common non-Roblox globals such as `getgenv`, `hookfunction`, `hookmetamethod`, `getrawmetatable`, `newcclosure`, and `checkcaller`. It reads those entries directly from `_G` rather than calling `rawget`, so a user-installed `rawget` wrapper is not triggered by the detector itself. If a listed indicator is present, it prints `Nice try.` and exits the protected script. A custom wrapper that preserves the original function's behavior and exposes no known indicator cannot be reliably identified by this heuristic.
 
 ## Parser validation
 
