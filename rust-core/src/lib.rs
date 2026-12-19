@@ -206,6 +206,9 @@ mod tests {
         assert_eq!(blocks.len(), 24);
         assert!(blocks.iter().all(|block| block.starts_with("do local ") && block.ends_with(" end")));
         assert!(blocks.iter().collect::<std::collections::HashSet<_>>().len() >= 20);
+        for block in &blocks {
+            assert!(full_moon::parse(block).is_ok(), "invalid generated Luau junk: {}", block);
+        }
     }
 
     #[test]
