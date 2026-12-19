@@ -47,10 +47,10 @@ const SKIP_AST_KEYS = new Set([
 ]);
 
 const OPCODE_NAMES = [
-  "PUSH_CONSTANT", "LOAD_STRING", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE",
-  "FLOOR_DIVIDE", "MODULO", "POWER", "EQUAL", "NOT_EQUAL",
-  "LESS_THAN", "LESS_OR_EQUAL", "GREATER_THAN", "GREATER_OR_EQUAL",
-  "NEGATE", "NOT", "CALL", "CONCAT"
+  "PUSH_CONSTANT", "PUSH_NIL", "LOAD_STRING", "LOAD_EXTERNAL",
+  "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "FLOOR_DIVIDE", "MODULO",
+  "POWER", "EQUAL", "NOT_EQUAL", "LESS_THAN", "LESS_OR_EQUAL",
+  "GREATER_THAN", "GREATER_OR_EQUAL", "NEGATE", "NOT", "CALL", "CONCAT"
 ] as const;
 
 type OpcodeName = typeof OPCODE_NAMES[number];
@@ -126,6 +126,8 @@ function inspectExpression(expression: Expression): ExpressionInfo {
     case "NumberLiteral":
     case "BooleanLiteral":
     case "StringLiteral":
+    case "NilLiteral":
+    case "Identifier":
       return { supported: true, hasOperator: false };
 
     case "ParenthesizedExpression":
@@ -245,6 +247,7 @@ function compileExpression(
   expression: Expression,
   instructions: number[],
   constants: string[],
+  externalValues: string[],
   opcode: OpcodeMap
 ): void {
   switch (expression.type) {
@@ -258,21 +261,29 @@ function compileExpression(
       instructions.push(opcode.PUSH_CONSTANT, index);
       return;
     }
+    case "NilLiteral":
+      instructions.push(opcode.PUSH_NIL);
+      return;
+    case "Identifier": {
+      const index = externalValues.push(expression.name);
+      instructions.push(opcode.LOAD_EXTERNAL, index);
+      return;
+    }
     case "StringLiteral": {
       const index = constants.push(expression.raw);
       instructions.push(opcode.LOAD_STRING, index);
       return;
     }
     case "ParenthesizedExpression":
-      compileExpression(expression.expression, instructions, constants, opcode);
+      compileExpression(expression.expression, instructions, constants, externalValues, opcode);
       return;
     case "UnaryExpression":
-      compileExpression(expression.argument, instructions, constants, opcode);
+      compileExpression(expression.argument, instructions, constants, externalValues, opcode);
       instructions.push(expression.operator === "-" ? opcode.NEGATE : opcode.NOT);
       return;
     case "BinaryExpression": {
-      compileExpression(expression.left, instructions, constants, opcode);
-      compileExpression(expression.right, instructions, constants, opcode);
+      compileExpression(expression.left, instructions, constants, externalValues, opcode);
+      compileExpression(expression.right, instructions, constants, externalValues, opcode);
       const opcodeByOperator: Record<string, number> = {
         "+": opcode.ADD, "-": opcode.SUBTRACT, "*": opcode.MULTIPLY,
         "/": opcode.DIVIDE, "//": opcode.FLOOR_DIVIDE, "%": opcode.MODULO,
@@ -287,7 +298,7 @@ function compileExpression(
     }
     case "CallExpression": {
       for (const argument of expression.arguments) {
-        compileExpression(argument, instructions, constants, opcode);
+        compileExpression(argument, instructions, constants, externalValues, opcode);
       }
       instructions.push(opcode.CALL, expression.arguments.length);
       return;
@@ -322,8 +333,8 @@ function makeVmHelper(
     argumentIndexName, integrityHash1Name, integrityHash2Name,
     integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name,
     xorName, xorLeftName, xorRightName, xorResultName, xorPlaceName,
-    xorLeftBitName, xorRightBitName, keyName
-  ] = Array.from({ length: 26 }, () => nextName());
+    xorLeftBitName, xorRightBitName, keyName, externalValuesName
+  ] = Array.from({ length: 27 }, () => nextName());
 
   const handlers: string[] = [
     "(" + opcodeName + "==" + opcode.PUSH_CONSTANT + " or " +
@@ -331,7 +342,14 @@ function makeVmHelper(
       rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
       pcName + "=" + pcName + "+1; " +
       topName + "=" + topName + "+1; " +
-      stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; "
+      stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; ",
+    opcodeName + "==" + opcode.PUSH_NIL + " then " +
+      topName + "=" + topName + "+1; " + stackName + "[" + topName + "]=nil; ",
+    opcodeName + "==" + opcode.LOAD_EXTERNAL + " then local " +
+      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      pcName + "=" + pcName + "+1; " +
+      topName + "=" + topName + "+1; " +
+      stackName + "[" + topName + "]=" + externalValuesName + "[" + rightName + "]; "
   ];
 
   const binaryOperations: Array<[number, string]> = [
@@ -407,7 +425,7 @@ function makeVmHelper(
     "local " + unpackName + "=table.unpack or unpack; " +
     xorFallback +
     "local function " + helperName + "(" + codeName + "," + constantsName + "," + functionName + "," +
-    keyName + "," + expectedHash1Name + "," + expectedHash2Name + ") " +
+    keyName + "," + expectedHash1Name + "," + expectedHash2Name + "," + externalValuesName + ") " +
     integrityGuard +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
@@ -434,11 +452,11 @@ function applyEdits(source: string, edits: SourceEdit[]): string {
 }
 
 /**
- * Virtualizes supported constant expression trees and direct call statements
- * whose arguments are themselves constant/pure expressions. Callee references
- * are passed in from the original lexical scope. Method calls, nested calls,
- * local-variable reads inside arguments, closures, tables and general control
- * flow remain ordinary Luau.
+ * Virtualizes pure arithmetic expressions and direct call statements. Values
+ * referenced by identifier are captured at the original call site and loaded
+ * through LOAD_EXTERNAL, preserving lexical scope without resolving names in
+ * the VM. Method calls, nested calls, indexing, closures, tables and general
+ * control flow remain ordinary Luau.
  */
 export function virtualizeConstantExpressions(
   source: string,
@@ -477,7 +495,8 @@ export function virtualizeConstantExpressions(
 
     const instructions: number[] = [];
     const constants: string[] = [];
-    compileExpression(expression, instructions, constants, opcode);
+    const externalValues: string[] = [];
+    compileExpression(expression, instructions, constants, externalValues, opcode);
     let callableArgument = ",nil";
     if (expression.type === "CallExpression") {
       callableArgument = "," + renderCallable(expression.callee);
@@ -492,7 +511,7 @@ export function virtualizeConstantExpressions(
     const helperCall =
       helperName + "({" + encodedInstructions.join(",") + "},{" +
       constants.join(",") + "}" + callableArgument + "," + xorKey + "," +
-      expectedHash1 + "," + expectedHash2 + ")";
+      expectedHash1 + "," + expectedHash2 + ",{" + externalValues.join(",") + "})";
     const replacement = expression.type === "CallExpression"
       ? helperCall
       : "(" + helperCall + ")";
