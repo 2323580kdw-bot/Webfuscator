@@ -51,7 +51,8 @@ const OPCODE_NAMES = [
   "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "FLOOR_DIVIDE", "MODULO",
   "POWER", "EQUAL", "NOT_EQUAL", "LESS_THAN", "LESS_OR_EQUAL",
   "GREATER_THAN", "GREATER_OR_EQUAL", "NEGATE", "NOT",
-  "LENGTH", "CALL", "CONCAT"
+  "LENGTH", "CALL", "CONCAT", "NEW_TABLE", "GET_TABLE", "SET_TABLE",
+  "JUMP", "JUMP_IF_FALSE"
 ] as const;
 
 type OpcodeName = typeof OPCODE_NAMES[number];
@@ -134,22 +135,19 @@ function inspectExpression(expression: Expression): ExpressionInfo {
     case "ParenthesizedExpression":
       return inspectExpression(expression.expression);
 
+    case "TypeAssertionExpression":
+      return inspectExpression(expression.expression);
+
     case "UnaryExpression": {
-      if (
-        expression.operator !== "-" &&
-        expression.operator !== "not" &&
-        expression.operator !== "#"
-      ) {
+      if (!["-", "not", "#"].includes(expression.operator)) {
         return { supported: false, hasOperator: false };
       }
       const argument = inspectExpression(expression.argument);
-      return {
-        supported: argument.supported,
-        hasOperator: argument.supported
-      };
+      return { supported: argument.supported, hasOperator: argument.supported };
     }
 
     case "BinaryExpression": {
+      // and/or stay excluded until short-circuit bytecode is implemented.
       const supportedOperators = new Set([
         "+", "-", "*", "/", "//", "%", "^", "..",
         "==", "~=", "<", "<=", ">", ">="
@@ -159,48 +157,54 @@ function inspectExpression(expression: Expression): ExpressionInfo {
       }
       const left = inspectExpression(expression.left);
       const right = inspectExpression(expression.right);
-      return {
-        supported: left.supported && right.supported,
-        hasOperator: left.supported && right.supported
-      };
+      const supported = left.supported && right.supported;
+      return { supported, hasOperator: supported };
     }
 
+    case "MemberExpression": {
+      const object = inspectExpression(expression.object);
+      return { supported: object.supported, hasOperator: object.supported };
+    }
+
+    case "IndexExpression": {
+      const object = inspectExpression(expression.object);
+      const index = inspectExpression(expression.index);
+      const supported = object.supported && index.supported;
+      return { supported, hasOperator: supported };
+    }
+
+    case "TableExpression": {
+      const supported = expression.fields.every((field) => {
+        if (field.type === "TableFieldPositional" || field.type === "TableFieldNamed") {
+          return inspectExpression(field.value).supported;
+        }
+        return inspectExpression(field.key).supported &&
+          inspectExpression(field.value).supported;
+      });
+      return { supported, hasOperator: supported };
+    }
+
+    case "IfElseExpression": {
+      const supported = expression.clauses.every((clause) =>
+        inspectExpression(clause.condition).supported &&
+        inspectExpression(clause.body).supported
+      ) && inspectExpression(expression.alternate).supported;
+      return { supported, hasOperator: supported };
+    }
+
+    // Calls are compiled only as whole candidates to preserve multi-return rules.
     default:
       return { supported: false, hasOperator: false };
   }
 }
-
 function isExpressionRecord(value: Record<string, unknown>): boolean {
   return typeof value.type === "string" && EXPRESSION_TYPES.has(value.type);
 }
 
-function isSimpleCallable(expression: Expression): boolean {
-  if (expression.type === "Identifier") return true;
-  return expression.type === "MemberExpression" &&
-    expression.object.type === "Identifier" &&
-    expression.property.type === "Identifier";
-}
-
-function renderCallable(expression: Expression): string {
-  if (expression.type === "Identifier") return expression.name;
-  if (
-    expression.type === "MemberExpression" &&
-    expression.object.type === "Identifier" &&
-    expression.property.type === "Identifier"
-  ) {
-    return expression.object.name + "." + expression.property.name;
-  }
-  throw new Error("Unsupported VM call target reached the renderer.");
-}
-
 function isVirtualizableCall(expression: Expression): boolean {
-  if (expression.type !== "CallExpression" || !isSimpleCallable(expression.callee)) {
-    return false;
-  }
-  return expression.arguments.every((argument) => {
-    const info = inspectExpression(argument);
-    return info.supported;
-  });
+  if (expression.type !== "CallExpression") return false;
+  if (!inspectExpression(expression.callee).supported) return false;
+  return expression.arguments.every((argument) => inspectExpression(argument).supported);
 }
 
 function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
@@ -256,6 +260,15 @@ function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
   return candidates;
 }
 
+function luaStringLiteral(value: string): string {
+  return '"' + value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t") + '"';
+}
+
 function compileExpression(
   expression: Expression,
   instructions: number[],
@@ -290,7 +303,10 @@ function compileExpression(
     case "ParenthesizedExpression":
       compileExpression(expression.expression, instructions, constants, externalValues, opcode);
       return;
-    case "UnaryExpression":
+    case "TypeAssertionExpression":
+      compileExpression(expression.expression, instructions, constants, externalValues, opcode);
+      return;
+    case "UnaryExpression": {
       compileExpression(expression.argument, instructions, constants, externalValues, opcode);
       const unaryOpcode: Record<string, number> = {
         "-": opcode.NEGATE,
@@ -298,19 +314,18 @@ function compileExpression(
         "#": opcode.LENGTH
       };
       const operationCode = unaryOpcode[expression.operator];
-      if (operationCode === undefined) {
-        throw new Error("Unsupported unary operator reached the VM compiler.");
-      }
+      if (operationCode === undefined) throw new Error("Unsupported unary operator reached the VM compiler.");
       instructions.push(operationCode);
       return;
+    }
     case "BinaryExpression": {
       compileExpression(expression.left, instructions, constants, externalValues, opcode);
       compileExpression(expression.right, instructions, constants, externalValues, opcode);
       const opcodeByOperator: Record<string, number> = {
         "+": opcode.ADD, "-": opcode.SUBTRACT, "*": opcode.MULTIPLY,
         "/": opcode.DIVIDE, "//": opcode.FLOOR_DIVIDE, "%": opcode.MODULO,
-        "^": opcode.POWER, "..": opcode.CONCAT, "==": opcode.EQUAL, "~=": opcode.NOT_EQUAL,
-        "<": opcode.LESS_THAN, "<=": opcode.LESS_OR_EQUAL,
+        "^": opcode.POWER, "..": opcode.CONCAT, "==": opcode.EQUAL,
+        "~=": opcode.NOT_EQUAL, "<": opcode.LESS_THAN, "<=": opcode.LESS_OR_EQUAL,
         ">": opcode.GREATER_THAN, ">=": opcode.GREATER_OR_EQUAL
       };
       const operationCode = opcodeByOperator[expression.operator];
@@ -318,7 +333,56 @@ function compileExpression(
       instructions.push(operationCode);
       return;
     }
+    case "MemberExpression": {
+      compileExpression(expression.object, instructions, constants, externalValues, opcode);
+      const key = constants.push(luaStringLiteral(expression.property.name));
+      instructions.push(opcode.PUSH_CONSTANT, key, opcode.GET_TABLE);
+      return;
+    }
+    case "IndexExpression":
+      compileExpression(expression.object, instructions, constants, externalValues, opcode);
+      compileExpression(expression.index, instructions, constants, externalValues, opcode);
+      instructions.push(opcode.GET_TABLE);
+      return;
+    case "TableExpression": {
+      instructions.push(opcode.NEW_TABLE);
+      let positionalIndex = 1;
+      for (const field of expression.fields) {
+        if (field.type === "TableFieldPositional") {
+          const key = constants.push(String(positionalIndex));
+          instructions.push(opcode.PUSH_CONSTANT, key);
+          positionalIndex += 1;
+          compileExpression(field.value, instructions, constants, externalValues, opcode);
+        } else if (field.type === "TableFieldNamed") {
+          const key = constants.push(luaStringLiteral(field.name.name));
+          instructions.push(opcode.PUSH_CONSTANT, key);
+          compileExpression(field.value, instructions, constants, externalValues, opcode);
+        } else {
+          compileExpression(field.key, instructions, constants, externalValues, opcode);
+          compileExpression(field.value, instructions, constants, externalValues, opcode);
+        }
+        instructions.push(opcode.SET_TABLE);
+      }
+      return;
+    }
+    case "IfElseExpression": {
+      const endJumps: number[] = [];
+      for (const clause of expression.clauses) {
+        compileExpression(clause.condition, instructions, constants, externalValues, opcode);
+        instructions.push(opcode.JUMP_IF_FALSE, 0);
+        const falseTargetOperand = instructions.length - 1;
+        compileExpression(clause.body, instructions, constants, externalValues, opcode);
+        instructions.push(opcode.JUMP, 0);
+        endJumps.push(instructions.length - 1);
+        instructions[falseTargetOperand] = instructions.length + 1;
+      }
+      compileExpression(expression.alternate, instructions, constants, externalValues, opcode);
+      const endTarget = instructions.length + 1;
+      for (const operandIndex of endJumps) instructions[operandIndex] = endTarget;
+      return;
+    }
     case "CallExpression": {
+      compileExpression(expression.callee, instructions, constants, externalValues, opcode);
       for (const argument of expression.arguments) {
         compileExpression(argument, instructions, constants, externalValues, opcode);
       }
@@ -329,7 +393,6 @@ function compileExpression(
       throw new Error("Unsupported expression reached the VM compiler.");
   }
 }
-
 function checksumBytecode(instructions: number[]): [number, number] {
   let first = 17;
   let second = 29;
@@ -350,28 +413,46 @@ function makeVmHelper(
   const random = makeRandom(seed);
   const nextName = createUniqueNameGenerator(random, usedNames);
   const [
-    codeName, constantsName, functionName, stackName, topName, pcName,
+    codeName, constantsName, externalValuesName, stackName, topName, pcName,
     opcodeName, rightName, unpackName, argumentCountName, argumentsName,
     argumentIndexName, integrityHash1Name, integrityHash2Name,
     integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name,
     xorName, xorLeftName, xorRightName, xorResultName, xorPlaceName,
-    xorLeftBitName, xorRightBitName, keyName, externalValuesName
-  ] = Array.from({ length: 27 }, () => nextName());
+    xorLeftBitName, xorRightBitName, keyName
+  ] = Array.from({ length: 26 }, () => nextName());
 
   const handlers: string[] = [
     "(" + opcodeName + "==" + opcode.PUSH_CONSTANT + " or " +
       opcodeName + "==" + opcode.LOAD_STRING + ") then local " +
       rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
-      pcName + "=" + pcName + "+1; " +
-      topName + "=" + topName + "+1; " +
+      pcName + "=" + pcName + "+1; " + topName + "=" + topName + "+1; " +
       stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; ",
     opcodeName + "==" + opcode.PUSH_NIL + " then " +
       topName + "=" + topName + "+1; " + stackName + "[" + topName + "]=nil; ",
     opcodeName + "==" + opcode.LOAD_EXTERNAL + " then local " +
       rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
-      pcName + "=" + pcName + "+1; " +
-      topName + "=" + topName + "+1; " +
-      stackName + "[" + topName + "]=" + externalValuesName + "[" + rightName + "]; "
+      pcName + "=" + pcName + "+1; " + topName + "=" + topName + "+1; " +
+      stackName + "[" + topName + "]=" + externalValuesName + "[" + rightName + "]; ",
+    opcodeName + "==" + opcode.NEW_TABLE + " then " +
+      topName + "=" + topName + "+1; " + stackName + "[" + topName + "]={}; ",
+    opcodeName + "==" + opcode.GET_TABLE + " then local " +
+      rightName + "=" + stackName + "[" + topName + "]; " +
+      topName + "=" + topName + "-1; " +
+      stackName + "[" + topName + "]=" + stackName + "[" + topName + "][" + rightName + "]; ",
+    opcodeName + "==" + opcode.SET_TABLE + " then " +
+      stackName + "[" + (topName) + "-2][" + stackName + "[" + topName + "-1]]=" +
+      stackName + "[" + topName + "]; " +
+      stackName + "[" + topName + "]=nil; " +
+      stackName + "[" + topName + "-1]=nil; " +
+      topName + "=" + topName + "-2; ",
+    opcodeName + "==" + opcode.JUMP + " then " +
+      pcName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); ",
+    opcodeName + "==" + opcode.JUMP_IF_FALSE + " then local " +
+      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      pcName + "=" + pcName + "+1; local " + argumentIndexName + "=" +
+      stackName + "[" + topName + "]; " + stackName + "[" + topName + "]=nil; " +
+      topName + "=" + topName + "-1; if not " + argumentIndexName + " then " +
+      pcName + "=" + rightName + "; end; "
   ];
 
   const binaryOperations: Array<[number, string]> = [
@@ -379,7 +460,7 @@ function makeVmHelper(
     [opcode.DIVIDE, "/"], [opcode.FLOOR_DIVIDE, "//"], [opcode.MODULO, "%"],
     [opcode.POWER, "^"], [opcode.EQUAL, "=="], [opcode.NOT_EQUAL, "~="],
     [opcode.LESS_THAN, "<"], [opcode.LESS_OR_EQUAL, "<="],
-    [opcode.GREATER_THAN, ">"], [opcode.GREATER_OR_EQUAL, ">="],
+    [opcode.GREATER_THAN, ">"], [opcode.GREATER_OR_EQUAL, ">"],
     [opcode.CONCAT, ".."]
   ];
 
@@ -411,9 +492,13 @@ function makeVmHelper(
     pcName + "=" + pcName + "+1; local " + argumentsName + "={}; " +
     "for " + argumentIndexName + "=" + argumentCountName + ",1,-1 do " +
     argumentsName + "[" + argumentIndexName + "]=" + stackName + "[" + topName + "]; " +
-    topName + "=" + topName + "-1; end; " +
-    "return " + functionName + "(" + unpackName + "(" + argumentsName + ",1," +
-    argumentCountName + ")); "
+    stackName + "[" + topName + "]=nil; " + topName + "=" + topName + "-1; end; " +
+    "local " + rightName + "=" + stackName + "[" + topName + "]; " +
+    stackName + "[" + topName + "]=nil; " + topName + "=" + topName + "-1; " +
+    "if " + pcName + ">#" + codeName + " then return " + rightName + "(" +
+    unpackName + "(" + argumentsName + ",1," + argumentCountName + ")); end; " +
+    topName + "=" + topName + "+1; " + stackName + "[" + topName + "]=" +
+    rightName + "(" + unpackName + "(" + argumentsName + ",1," + argumentCountName + ")); "
   );
 
   for (let index = handlers.length - 1; index > 0; index -= 1) {
@@ -450,8 +535,9 @@ function makeVmHelper(
   return (
     "local " + unpackName + "=table.unpack or unpack; " +
     xorFallback +
-    "local function " + helperName + "(" + codeName + "," + constantsName + "," + functionName + "," +
-    keyName + "," + expectedHash1Name + "," + expectedHash2Name + "," + externalValuesName + ") " +
+    "local function " + helperName + "(" + codeName + "," + constantsName + "," +
+    keyName + "," + expectedHash1Name + "," + expectedHash2Name + "," +
+    externalValuesName + ") " +
     integrityGuard +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
@@ -462,7 +548,6 @@ function makeVmHelper(
     "return " + stackName + "[" + topName + "]; end; "
   );
 }
-
 function applyEdits(source: string, edits: SourceEdit[]): string {
   const sorted = [...edits].sort((left, right) => right.start - left.start);
   let result = source;
@@ -526,10 +611,6 @@ export function virtualizeConstantExpressions(
     const constants: string[] = [];
     const externalValues: string[] = [];
     compileExpression(expression, instructions, constants, externalValues, opcode);
-    let callableArgument = ",nil";
-    if (expression.type === "CallExpression") {
-      callableArgument = "," + renderCallable(expression.callee);
-    }
     const xorKey = 1 + (nextXorRandom() % 255);
     const encodedInstructions = instructions.map((value) => value ^ xorKey);
     const [expectedHash1, expectedHash2] = integrityEnabled
@@ -537,7 +618,7 @@ export function virtualizeConstantExpressions(
       : [0, 0];
     const helperCall =
       helperName + "({" + encodedInstructions.join(",") + "},{" +
-      constants.join(",") + "}" + callableArgument + "," + xorKey + "," +
+      constants.join(",") + "}," + xorKey + "," +
       expectedHash1 + "," + expectedHash2 + ",{" + externalValues.join(",") + "})";
     const replacement = expression.type === "CallExpression"
       ? helperCall
