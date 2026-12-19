@@ -297,19 +297,31 @@ function compileExpression(
   }
 }
 
+function checksumBytecode(instructions: number[]): [number, number] {
+  let first = 17;
+  let second = 29;
+  for (const value of instructions) {
+    first = (first * 131 + value + 1) % 65521;
+    second = (second * 257 + value + 1) % 65519;
+  }
+  return [first, second];
+}
+
 function makeVmHelper(
   helperName: string,
   seed: number,
   usedNames: Set<string>,
-  opcode: OpcodeMap
+  opcode: OpcodeMap,
+  integrityEnabled: boolean
 ): string {
   const random = makeRandom(seed);
   const nextName = createUniqueNameGenerator(random, usedNames);
   const [
     codeName, constantsName, functionName, stackName, topName, pcName,
     opcodeName, rightName, unpackName, argumentCountName, argumentsName,
-    argumentIndexName
-  ] = Array.from({ length: 12 }, () => nextName());
+    argumentIndexName, integrityHash1Name, integrityHash2Name,
+    integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name
+  ] = Array.from({ length: 18 }, () => nextName());
 
   const handlers: string[] = [
     opcodeName + "==" + opcode.PUSH_CONSTANT + " then local " +
@@ -366,9 +378,22 @@ function makeVmHelper(
     (index === 0 ? "if " : "elseif ") + handler
   ).join("");
 
+  const integrityGuard = integrityEnabled
+    ? "local " + integrityHash1Name + "=17; local " + integrityHash2Name + "=29; " +
+      "for " + integrityIndexName + "=1,#" + codeName + " do local " +
+      integrityValueName + "=" + codeName + "[" + integrityIndexName + "]; " +
+      integrityHash1Name + "=(" + integrityHash1Name + "*131+" + integrityValueName + "+1)%65521; " +
+      integrityHash2Name + "=(" + integrityHash2Name + "*257+" + integrityValueName + "+1)%65519; end; " +
+      "if " + integrityHash1Name + "~=" + expectedHash1Name + " or " +
+      integrityHash2Name + "~=" + expectedHash2Name +
+      " then error('VM bytecode integrity check failed',0); end; "
+    : "";
+
   return (
     "local " + unpackName + "=table.unpack; " +
-    "local function " + helperName + "(" + codeName + "," + constantsName + "," + functionName + ") " +
+    "local function " + helperName + "(" + codeName + "," + constantsName + "," + functionName + "," +
+    expectedHash1Name + "," + expectedHash2Name + ") " +
+    integrityGuard +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
     "local " + opcodeName + "=" + codeName + "[" + pcName + "]; " +
@@ -403,7 +428,8 @@ function applyEdits(source: string, edits: SourceEdit[]): string {
 export function virtualizeConstantExpressions(
   source: string,
   program: Program,
-  seed: number
+  seed: number,
+  integrityEnabled = true
 ): VmTransformResult {
   const candidates = collectVirtualizableExpressions(program);
   if (candidates.length === 0) {
@@ -441,9 +467,13 @@ export function virtualizeConstantExpressions(
     if (expression.type === "CallExpression") {
       callableArgument = "," + renderCallable(expression.callee);
     }
+    const [expectedHash1, expectedHash2] = integrityEnabled
+      ? checksumBytecode(instructions)
+      : [0, 0];
     const helperCall =
       helperName + "({" + instructions.join(",") + "},{" +
-      constants.join(",") + "}" + callableArgument + ")";
+      constants.join(",") + "}" + callableArgument + "," +
+      expectedHash1 + "," + expectedHash2 + ")";
     const replacement = expression.type === "CallExpression"
       ? helperCall
       : "(" + helperCall + ")";
@@ -459,7 +489,8 @@ export function virtualizeConstantExpressions(
     helperName,
     (seed ^ 0x91e10da5) >>> 0,
     usedNames,
-    opcode
+    opcode,
+    integrityEnabled
   );
   const transformed = applyEdits(source, edits);
 
