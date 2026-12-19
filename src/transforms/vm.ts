@@ -353,9 +353,11 @@ function applyEdits(source: string, edits: SourceEdit[]): string {
 }
 
 /**
- * Virtualizes side-effect-free numeric/boolean expression trees.
- * This first VM backend does not virtualize calls, identifiers, closures,
- * tables, short-circuit expressions or complete statements.
+ * Virtualizes supported constant expression trees and direct call statements
+ * whose arguments are themselves constant/pure expressions. Callee references
+ * are passed in from the original lexical scope. Method calls, nested calls,
+ * local-variable reads inside arguments, closures, tables and general control
+ * flow remain ordinary Luau.
  */
 export function virtualizeConstantExpressions(
   source: string,
