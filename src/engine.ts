@@ -21,6 +21,8 @@ export interface ObfuscationOptions {
   hookDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
+  /** Internal: pre-generated filler returned by the Rust/WASM junk backend. */
+  rustJunkBlocks?: string[];
   seed?: number;
 }
 
@@ -119,7 +121,8 @@ export function obfuscateLuau(
       program,
       seed,
       junkBlocks,
-      randomJunkEnabled
+      randomJunkEnabled,
+      options.rustJunkBlocks
     );
     code = junk.code;
     insertedJunkBlocks = junk.insertedBlocks;
