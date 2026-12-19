@@ -605,6 +605,23 @@ test("VM bytecode and dispatch layout vary with the output seed", () => {
   assert.notEqual(first.code, second.code);
 });
 
+test("uses Rust-generated junk blocks supplied by the browser WASM backend", () => {
+  const rustBlock = "do local RustNoise_7=(0x2a+13)-13 end";
+  const result = obfuscateLuau("print('rust junk')", {
+    seed: 9191,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    junkBlocks: 1,
+    rustJunkBlocks: [rustBlock],
+    antiTamper: false
+  });
+
+  assert.equal(result.insertedJunkBlocks, 1);
+  assert.ok(result.code.includes(rustBlock));
+});
+
 test("rejects invalid Luau instead of returning changed output", () => {
   assert.throws(() => obfuscateLuau("local ="));
 });
