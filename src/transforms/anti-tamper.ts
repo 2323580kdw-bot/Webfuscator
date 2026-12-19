@@ -67,54 +67,137 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
   return offset;
 }
 
-/**
- * Adds runtime capability checks and rejects suspicious inspection environments.
- *
- * The current environment is resolved through getfenv() with _G fallback.
- * Executor inspection APIs are treated as analysis-capability signals. The
- * protected-call result is consumed: a failed probe or non-zero detection mask
- * stops execution. This heuristic can flag an executor even without an active
- * hook, because API availability does not prove active inspection.
- */
-function buildRuntimeDiagnostics(nextName: () => string): string {
-  const [
-    environmentName, debugLibraryName, maskName,
-    tostringName, tostringOkName, tostringValueName,
-    checkOkName, detectedMaskName
-  ] = Array.from({ length: 8 }, () => nextName());
+/** Returns false for empty or comment-only Luau source. */
+export function hasExecutableCode(source: string): boolean {
+  const tokens = tokenize(source) as PositionedToken[];
+  return findFirstCodeOffset(source, tokens) !== null;
+}
 
-  const apiNames = [
-    "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
+/**
+ * Builds guarded runtime probes.
+ *
+ * The optional debug APIs are invoked only inside pcall. When debug.getinfo can
+ * inspect a function, a Lua implementation of an API is treated as a possible
+ * wrapper. This is a heuristic: legitimate Lua implementations can look the
+ * same, and native hook mechanisms may not be visible through debug metadata.
+ */
+function buildRuntimeDiagnostics(
+  nextName: () => string,
+  antiTamperEnabled: boolean,
+  hookDetectionEnabled: boolean
+): string {
+  const environmentName = nextName();
+  const debugLibraryName = nextName();
+  const maskName = nextName();
+  const tostringName = nextName();
+  const tostringOkName = nextName();
+  const tostringValueName = nextName();
+  const checkOkName = nextName();
+  const detectedMaskName = nextName();
+  const probeName = nextName();
+  const probeValueName = nextName();
+  const getInfoName = nextName();
+
+  const debugApis = [
+    "gethook",
+    "getinfo",
+    "getconstant",
+    "getprotos",
+    "getconstants",
+    "dump"
   ];
 
-  const apiChecks = apiNames.map((api, index) =>
-    'if type(' + debugLibraryName + "." + api + ')=="function" then ' +
-    maskName + "=" + maskName + "+" + (1 << index) + "; end; "
-  ).join("");
+  const apiChecks = hookDetectionEnabled
+    ? debugApis.map((api, index) => {
+        const functionName = nextName();
+        const callOkName = nextName();
+        const infoOkName = nextName();
+        const infoValueName = nextName();
+        const args =
+          api === "gethook"
+            ? ""
+            : api === "getinfo"
+              ? probeName + ',"S"'
+              : api === "getconstant"
+                ? probeName + ",1"
+                : probeName;
+
+        return (
+          "local " + functionName + "=" + debugLibraryName + "." + api + "; " +
+          'if type(' + functionName + ')=="function" then ' +
+          "local " + callOkName + "=pcall(" + functionName +
+          (args ? "," + args : "") + "); " +
+          'if type(' + getInfoName + ')=="function" then ' +
+          "local " + infoOkName + "," + infoValueName + "=pcall(" +
+          getInfoName + "," + functionName + ',"S"); ' +
+          "if " + infoOkName + ' and type(' + infoValueName +
+          ')=="table" and ' + infoValueName + '.what=="Lua" then ' +
+          maskName + "=" + maskName + "+" + (1 << index) + "; end; end; " +
+          "end; "
+        );
+      }).join("")
+    : "";
+
+  const globalChecks = hookDetectionEnabled
+    ? (() => {
+        const getfenvInfoOk = nextName();
+        const getfenvInfo = nextName();
+        const tostringInfoOk = nextName();
+        const tostringInfo = nextName();
+        return (
+          'if type(' + getInfoName + ')=="function" then ' +
+          'if type(getfenv)=="function" then local ' + getfenvInfoOk + "," +
+          getfenvInfo + "=pcall(" + getInfoName +
+          ',getfenv,"S"); if ' + getfenvInfoOk + ' and type(' + getfenvInfo +
+          ')=="table" and ' + getfenvInfo + '.what=="Lua" then ' +
+          maskName + "=" + maskName + "+64; end; end; ' +
+          'if type(' + tostringName + ')=="function" then local ' +
+          tostringInfoOk + "," + tostringInfo + "=pcall(" + getInfoName +
+          "," + tostringName + ',"S"); if ' + tostringInfoOk + ' and type(' +
+          tostringInfo + ')=="table" and ' + tostringInfo +
+          '.what=="Lua" then ' + maskName + "=" + maskName + "+128; end; end; end; '
+        );
+      })()
+    : "";
+
+  const environmentProbe =
+    "local " + environmentName +
+    '=(type(getfenv)=="function" and getfenv()) or _G; ' +
+    "local " + debugLibraryName + "=(type(" + environmentName +
+    ')=="table" and ' + environmentName + ".debug) or debug; " +
+    "local " + maskName + "=0; " +
+    "local function " + probeName + "() local " + probeValueName +
+    '="runtime-probe"; return ' + probeValueName + " end; " +
+    "local " + getInfoName + "=(type(" + debugLibraryName +
+    ')=="table" and ' + debugLibraryName + ".getinfo) or nil; ";
+
+  const tostringProbe =
+    "local " + tostringName + "=(type(" + environmentName +
+    ')=="table" and ' + environmentName + ".tostring) or tostring; " +
+    "local " + tostringOkName + "," + tostringValueName +
+    "=pcall(" + tostringName + ',{}); ' +
+    (antiTamperEnabled
+      ? "if not " + tostringOkName + ' or type(' + tostringValueName +
+        ')~="string" then ' + maskName + "=" + maskName + "+512; end; "
+      : "");
 
   return (
     "do local " + checkOkName + "," + detectedMaskName + "=pcall(function() " +
-    "local " + environmentName +
-    '=(type(getfenv)=="function" and getfenv()) or _G; local ' +
-    debugLibraryName + "=(type(" + environmentName + ')=="table" and ' +
-    environmentName + ".debug) or debug; local " + maskName + "=0; " +
-    'if type(' + debugLibraryName + ')=="table" then ' +
-    apiChecks + "end; " +
-    "local " + tostringName + "=(type(" + environmentName +
-    ')=="table" and ' + environmentName + ".tostring) or tostring; local " +
-    tostringOkName + "," + tostringValueName + "=pcall(" + tostringName +
-    ',{}); if not ' + tostringOkName + ' or type(' + tostringValueName +
-    ')~="string" then ' + maskName + "=" + maskName + "+512; end; return " +
-    maskName + " end); if not " + checkOkName + " or type(" + detectedMaskName +
+    environmentProbe +
+    tostringProbe +
+    (hookDetectionEnabled ? apiChecks + globalChecks : "") +
+    "return " + maskName + " end); " +
+    "if not " + checkOkName + ' or type(' + detectedMaskName +
     ')~="number" or ' + detectedMaskName +
-    "~=0 then error('VM: runtime integrity check failed',0); end; end;"
+    '~=0 then error("VM: runtime integrity check failed",0); end; end;'
   );
 }
 
 /**
- * Inserts a runtime inspection guard before the first executable statement.
- * Executor debug APIs are treated as analysis-capability signals, and the
- * protected-call result determines whether execution may continue.
+ * Inserts a runtime guard before the first executable statement.
+ * The engine applies this to the final returned-function wrapper, so the guard
+ * runs when the generated chunk is loaded rather than when its returned
+ * function is later invoked.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
@@ -122,7 +205,9 @@ export function injectRuntimeProtectionGuard(
   options: RuntimeProtectionOptions = {}
 ): RuntimeProtectionResult {
   const antiTamperEnabled = options.antiTamper === true;
-  if (!antiTamperEnabled) {
+  const hookDetectionEnabled = options.hookDetection === true;
+
+  if (!antiTamperEnabled && !hookDetectionEnabled) {
     return {
       code: source,
       applied: false,
@@ -154,14 +239,18 @@ export function injectRuntimeProtectionGuard(
     usedNames
   );
 
-  const guard = buildRuntimeDiagnostics(nextName);
+  const guard = buildRuntimeDiagnostics(
+    nextName,
+    antiTamperEnabled,
+    hookDetectionEnabled
+  );
 
   return {
-    code: source.slice(0, insertionOffset) + guard + source.slice(insertionOffset),
+    code: source.slice(0, insertionOffset) + guard + "\n" + source.slice(insertionOffset),
     applied: true,
-    antiTamperApplied: true,
-    hookDetectionApplied: false,
-    debugDetectionApplied: true
+    antiTamperApplied: antiTamperEnabled,
+    hookDetectionApplied: hookDetectionEnabled,
+    debugDetectionApplied: antiTamperEnabled
   };
 }
 
@@ -179,5 +268,5 @@ export function injectHookDetectionGuard(source: string, seed: number): AntiTamp
     antiTamper: false,
     hookDetection: true
   });
-  return { code: source, applied: false };
+  return { code: result.code, applied: result.hookDetectionApplied };
 }
