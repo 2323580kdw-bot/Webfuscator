@@ -105,12 +105,27 @@ function shuffle<T>(items: T[], random: () => number): T[] {
   return items;
 }
 
+export function calculateJunkBlockCount(
+  source: string,
+  requestedBlocks: number,
+  randomJunk = true
+): number {
+  if (!Number.isInteger(requestedBlocks) || requestedBlocks < 0 || requestedBlocks > 50) {
+    throw new RangeError("Junk block count must be between 0 and 50.");
+  }
+  const tokens = tokenize(source);
+  const longSource = source.length >= 12_000 || tokens.length >= 1_500;
+  const defaultCount = randomJunk ? (longSource ? 2 : 1) : 0;
+  return Math.max(requestedBlocks, defaultCount);
+}
+
 export function insertHarmlessJunk(
   source: string,
   program: Program,
   seed: number,
   requestedBlocks: number,
-  randomJunk = true
+  randomJunk = true,
+  rustGeneratedBlocks?: string[]
 ): JunkResult {
   if (!Number.isInteger(requestedBlocks) || requestedBlocks < 0) {
     throw new TypeError("Junk block count must be a non-negative integer.");
@@ -135,7 +150,12 @@ export function insertHarmlessJunk(
     return { code: source, insertedBlocks: 0, memeExpressions: 0 };
   }
 
-  const blocks = Array.from({ length: count }, () => makeArithmeticBlock(random, nextName));
+  const blocks = rustGeneratedBlocks !== undefined
+    ? [...rustGeneratedBlocks]
+    : Array.from({ length: count }, () => makeArithmeticBlock(random, nextName));
+  if (blocks.length !== count || blocks.some(block => typeof block !== "string" || !block.startsWith("do local ") || !block.endsWith(" end"))) {
+    throw new Error("Rust junk generator returned an invalid block list.");
+  }
   shuffle(blocks, random);
 
   const offsets = buildLineOffsets(source);
