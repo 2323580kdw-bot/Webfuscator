@@ -62,7 +62,8 @@ const OPCODE = {
   GREATER_THAN: 13,
   GREATER_OR_EQUAL: 14,
   NEGATE: 15,
-  NOT: 16
+  NOT: 16,
+  CALL: 17
 } as const;
 
 function makeRandom(seed: number): () => number {
@@ -120,6 +121,7 @@ function inspectExpression(expression: Expression): ExpressionInfo {
   switch (expression.type) {
     case "NumberLiteral":
     case "BooleanLiteral":
+    case "StringLiteral":
       return { supported: true, hasOperator: false };
 
     case "ParenthesizedExpression":
@@ -161,6 +163,23 @@ function isExpressionRecord(value: Record<string, unknown>): boolean {
   return typeof value.type === "string" && EXPRESSION_TYPES.has(value.type);
 }
 
+function isSimpleCallable(expression: Expression): boolean {
+  if (expression.type === "Identifier") return true;
+  return expression.type === "MemberExpression" &&
+    expression.object.type === "Identifier" &&
+    expression.property.type === "Identifier";
+}
+
+function isVirtualizableCall(expression: Expression): boolean {
+  if (expression.type !== "CallExpression" || !isSimpleCallable(expression.callee)) {
+    return false;
+  }
+  return expression.arguments.every((argument) => {
+    const info = inspectExpression(argument);
+    return info.supported;
+  });
+}
+
 function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
   const candidates: ExpressionNode[] = [];
   const visited = new Set<object>();
@@ -175,6 +194,20 @@ function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
     }
 
     const record = value as Record<string, unknown>;
+
+    // First VM call backend: direct calls in call-statement position only.
+    // Method calls, nested calls and calls with side-effecting arguments are skipped.
+    if (record.type === "CallStatement") {
+      const call = record.expression as Expression | undefined;
+      if (call && isVirtualizableCall(call)) candidates.push(call as ExpressionNode);
+      return;
+    }
+
+    // A call found under another expression is deliberately not lifted.
+    if (record.type === "CallExpression" || record.type === "MethodCallExpression") {
+      return;
+    }
+
     if (isExpressionRecord(record)) {
       const info = inspectExpression(value as Expression);
       if (info.supported && info.hasOperator) {
@@ -208,6 +241,11 @@ function compileExpression(
       instructions.push(OPCODE.PUSH_CONSTANT, index);
       return;
     }
+    case "StringLiteral": {
+      const index = constants.push(expression.raw);
+      instructions.push(OPCODE.PUSH_CONSTANT, index);
+      return;
+    }
     case "ParenthesizedExpression":
       compileExpression(expression.expression, instructions, constants);
       return;
@@ -230,6 +268,13 @@ function compileExpression(
       instructions.push(opcode);
       return;
     }
+    case "CallExpression": {
+      for (const argument of expression.arguments) {
+        compileExpression(argument, instructions, constants);
+      }
+      instructions.push(OPCODE.CALL, expression.arguments.length);
+      return;
+    }
     default:
       throw new Error("Unsupported expression reached the VM compiler.");
   }
@@ -241,16 +286,20 @@ function makeVmHelper(
   usedNames: Set<string>
 ): string {
   const nextName = createUniqueNameGenerator(makeRandom(seed), usedNames);
-  const [codeName, constantsName, stackName, topName, pcName, opcodeName, rightName] =
-    Array.from({ length: 7 }, () => nextName());
+  const [
+    codeName, constantsName, functionName, stackName, topName, pcName,
+    opcodeName, rightName, unpackName, argumentCountName, argumentsName,
+    argumentIndexName
+  ] = Array.from({ length: 12 }, () => nextName());
 
   const binaryOperations: Array<[number, string]> = [
     [OPCODE.ADD, "+"], [OPCODE.SUBTRACT, "-"], [OPCODE.MULTIPLY, "*"],
     [OPCODE.DIVIDE, "/"], [OPCODE.FLOOR_DIVIDE, "//"], [OPCODE.MODULO, "%"],
     [OPCODE.POWER, "^"], [OPCODE.EQUAL, "=="], [OPCODE.NOT_EQUAL, "~="],
     [OPCODE.LESS_THAN, "<"], [OPCODE.LESS_OR_EQUAL, "<="],
-    [OPCODE.GREATER_THAN, ">"], [OPCODE.GREATER_OR_EQUAL, ">="]
-  ];
+    [OPCODE.GREATER_THAN, ">"], [OPCODE.GREATER_OR_EQUAL, ">="],
+    [OPCODE.CONCAT ?? 0, ".."]
+  ].filter(([opcode]) => opcode !== 0);
 
   const branches = binaryOperations.map(([opcode, operator]) =>
     "elseif " + opcodeName + "==" + opcode + " then local " +
@@ -261,7 +310,8 @@ function makeVmHelper(
   ).join("");
 
   return (
-    "local function " + helperName + "(" + codeName + "," + constantsName + ") " +
+    "local " + unpackName + "=table.unpack; " +
+    "local function " + helperName + "(" + codeName + "," + constantsName + "," + functionName + ") " +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
     "local " + opcodeName + "=" + codeName + "[" + pcName + "]; " +
@@ -276,11 +326,17 @@ function makeVmHelper(
     stackName + "[" + topName + "]=-" + stackName + "[" + topName + "]; " +
     "elseif " + opcodeName + "==" + OPCODE.NOT + " then " +
     stackName + "[" + topName + "]=not " + stackName + "[" + topName + "]; " +
+    "elseif " + opcodeName + "==" + OPCODE.CALL + " then " +
+    "local " + argumentCountName + "=" + codeName + "[" + pcName + "]; " +
+    pcName + "=" + pcName + "+1; local " + argumentsName + "={}; " +
+    "for " + argumentIndexName + "=" + argumentCountName + ",1,-1 do " +
+    argumentsName + "[" + argumentIndexName + "]=" + stackName + "[" + topName + "]; " +
+    topName + "=" + topName + "-1; end; " +
+    "return " + functionName + "(" + unpackName + "(" + argumentsName + ",1," + argumentCountName + ")); " +
     "else error('Invalid VM opcode',0); end; end; " +
     "return " + stackName + "[" + topName + "]; end; "
   );
 }
-
 function applyEdits(source: string, edits: SourceEdit[]): string {
   const sorted = [...edits].sort((left, right) => right.start - left.start);
   let result = source;
@@ -336,9 +392,23 @@ export function virtualizeConstantExpressions(
     const instructions: number[] = [];
     const constants: string[] = [];
     compileExpression(expression, instructions, constants);
+    let callableArgument = ",nil";
+    if (expression.type === "CallExpression") {
+      const callee = expression.callee as ExpressionNode;
+      const calleeStart = positionToOffset(
+        callee.line.start, callee.column.start, offsets, source.length
+      );
+      const calleeEnd = positionToOffset(
+        callee.line.end, callee.column.end, offsets, source.length
+      );
+      if (calleeEnd <= calleeStart) {
+        throw new Error("VM call target has an invalid source range.");
+      }
+      callableArgument = "," + source.slice(calleeStart, calleeEnd);
+    }
     const replacement =
       "(" + helperName + "({" + instructions.join(",") + "},{" +
-      constants.join(",") + "}))";
+      constants.join(",") + "}" + callableArgument + "))";
     edits.push({ start, end, replacement });
   }
 
