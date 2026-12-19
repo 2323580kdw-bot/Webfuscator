@@ -18,6 +18,8 @@ export interface ObfuscationOptions {
   junkBlocks?: number;
   antiTamper?: boolean;
   hookDetection?: boolean;
+  /** Reserved for the future Studio compatibility profile; currently has no runtime effect. */
+  studioVersion?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
   seed?: number;
