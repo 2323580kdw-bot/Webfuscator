@@ -7,7 +7,7 @@ function countOccurrences(source, value) {
 }
 
 function wrapped(source) {
-  return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)";
+  return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)(...)";
 }
 
 test("renames a local while preserving comments and CRLF line endings", () => {
@@ -22,7 +22,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.equal(result.renamedBindings, 1);
   assert.ok(result.code.startsWith("local "));
   assert.equal(result.hookDetectionApplied, true);
-  assert.ok(result.code.indexOf("VM: runtime integrity check failed") < result.code.indexOf("return(function(...)"));
+  assert.ok(result.code.indexOf("return(function(...)") < result.code.indexOf("VM: runtime integrity check failed"));
   assert.ok(result.code.includes("return(function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
@@ -497,7 +497,7 @@ test("still inserts ordinary junk when meme decoys are disabled", () => {
   assert.ok(!result.code.includes("free bobux"));
 });
 
-test("disabled transformations preserve source inside the returned function wrapper", () => {
+test("disabled transformations preserve source inside the immediately invoked wrapper", () => {
   const source = "--!strict\r\nlocal untouched = 1\r\nprint(untouched)\r\n";
   const result = obfuscateLuau(source, {
     renameLocals: false,
@@ -821,7 +821,7 @@ test("wraps every generated chunk in a returned vararg function", () => {
   assert.ok(result.code.startsWith("return(function(...)\n"));
   assert.ok(result.code.includes("local function relay(...)"));
   assert.ok(result.code.includes("return relay(1, 2, 3)"));
-  assert.ok(result.code.endsWith("\nend)"));
+  assert.ok(result.code.endsWith("\nend)(...)"));
 });
 
 
