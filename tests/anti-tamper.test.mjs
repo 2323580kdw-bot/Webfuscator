@@ -7,29 +7,29 @@ const minimalOptions = {
   renameLocals: false,
   stringProtection: false,
   numericObfuscation: false,
-  memeDecoys: false
+  randomJunk: false
 };
 
-test("anti-tamper is enabled by default and includes debug environment checks", () => {
+test("Anti-Tamper validates required Roblox runtime APIs without probing debug APIs", () => {
   const result = obfuscateLuau("--!strict\nprint('hello')", minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
-  assert.equal(result.debugDetectionApplied, true);
+  assert.equal(result.debugDetectionApplied, false);
+  assert.equal(result.hookDetectionApplied, false);
   assert.ok(result.code.startsWith("--!strict\n"));
-  assert.ok(result.code.includes("Nice try."));
   assert.ok(result.code.includes('GetService("RunService")'));
-  assert.ok(result.code.includes(".gethook"));
-  assert.ok(result.code.includes(".getinfo"));
-  assert.ok(result.code.includes(".getconstant"));
-  assert.ok(result.code.includes(".getprotos"));
-  assert.ok(result.code.includes(".getconstants"));
-  assert.ok(result.code.includes(".dump"));
-  assert.ok(result.code.includes("tostring"));
+  assert.ok(result.code.includes("typeof"));
+  assert.ok(!result.code.includes(".gethook"));
+  assert.ok(!result.code.includes(".getinfo"));
+  assert.ok(!result.code.includes(".getconstant"));
+  assert.ok(!result.code.includes(".getprotos"));
+  assert.ok(!result.code.includes(".getconstants"));
+  assert.ok(!result.code.includes("getgenv"));
+  assert.ok(!result.code.includes("hookfunction"));
   assert.ok(result.code.indexOf("do local ") > result.code.indexOf("--!strict"));
-  assert.ok(result.code.indexOf("print('hello')") > result.code.indexOf("Nice try."));
 });
 
-test("anti-tamper can be disabled and removes its debug checks", () => {
+test("Anti-Tamper can be disabled without changing otherwise untouched source", () => {
   const source = "--!strict\nprint('hello')";
   const result = obfuscateLuau(source, {
     ...minimalOptions,
@@ -53,50 +53,17 @@ test("empty and comment-only files do not receive a runtime guard", () => {
   }
 });
 
-test("hook environment detection is enabled by default", () => {
-  const result = obfuscateLuau("print('hello')", minimalOptions);
-
-  assert.equal(result.hookDetectionApplied, true);
-  assert.ok(result.code.includes("getgenv"));
-  assert.ok(result.code.includes("hookfunction"));
-  assert.ok(result.code.includes("hookmetamethod"));
-  assert.ok(result.code.includes('[\"hookfunction\"]'));
-  assert.ok(result.code.includes("getfenv"));
-  assert.ok(result.code.includes(",0)"));
-  assert.ok(result.code.includes(",1)"));
-  assert.ok(!result.code.includes("rawget"));
-  assert.ok(result.code.includes("Nice try."));
-  assert.ok(result.code.indexOf("Nice try.") < result.code.indexOf("print('hello')"));
-  assert.equal((result.code.match(/do local /g) ?? []).length, 1);
-});
-
-test("hook detection can be disabled independently while anti-tamper debug checks remain", () => {
-  const result = obfuscateLuau("print('hello')", {
-    ...minimalOptions,
-    hookDetection: false
-  });
-
-  assert.equal(result.hookDetectionApplied, false);
-  assert.equal(result.debugDetectionApplied, true);
-  assert.ok(result.code.includes("Nice try."));
-  assert.ok(result.code.includes('GetService("RunService")'));
-  assert.ok(result.code.includes(".gethook"));
-  assert.ok(result.code.includes("tostring"));
-  assert.ok(!result.code.includes("getgenv"));
-  assert.ok(!result.code.includes("hookfunction"));
-});
-
-test("hook detection can run without anti-tamper or its debug checks", () => {
-  const result = obfuscateLuau("print('hello')", {
+test("legacy Hook Detection option does not reject executor environments", () => {
+  const source = "print('executor-compatible')";
+  const result = obfuscateLuau(source, {
     ...minimalOptions,
     antiTamper: false,
     hookDetection: true
   });
 
-  assert.equal(result.antiTamperApplied, false);
-  assert.equal(result.hookDetectionApplied, true);
+  assert.equal(result.hookDetectionApplied, false);
   assert.equal(result.debugDetectionApplied, false);
-  assert.ok(result.code.includes("hookfunction"));
-  assert.ok(!result.code.includes(".gethook"));
-  assert.ok(!result.code.includes("tostring"));
+  assert.equal(result.code, source);
+  assert.ok(!result.code.includes("hookfunction"));
+  assert.ok(!result.code.includes("getgenv"));
 });
