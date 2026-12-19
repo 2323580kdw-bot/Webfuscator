@@ -6,7 +6,7 @@ A browser-based Luau source transformation project.
 
 - **Browser UI:** TypeScript bundled to JavaScript with esbuild.
 - **Official syntax validation:** Roblox's official Luau C++ parser, compiled to WebAssembly with Emscripten.
-- **Source transformations:** TypeScript passes currently handle scope-aware local renaming, supported strings/numbers, randomized harmless junk, and optional runtime checks.
+- **Source transformations:** TypeScript passes currently handle scope-aware local renaming, supported strings/numbers, randomized harmless junk, and optional runtime diagnostics.
 - **Rust analysis core:** the experimental `rust-core/` crate uses `full_moon` with its Luau feature to parse source and report lightweight AST metrics and diagnostics. CI runs native Rust tests and checks the `wasm32-unknown-unknown` target. It is an analysis sidecar at this stage; it has not replaced the TypeScript transformation passes or the official Luau validator.
 - **Build:** GitHub Actions checks out a pinned Luau source revision, compiles the parser module, runs tests, and generates the static browser assets.
 - **Runtime:** Input and output are processed locally in the browser. The WASM bridge parses source only; it does not execute user scripts.
@@ -20,11 +20,10 @@ The user does not need Rust, C++, CMake, Emscripten, or wasm-pack installed loca
 - **Numeric obfuscation:** safe integer literals are wrapped in varied reversible arithmetic expressions.
 - **Random junk:** generates harmless local-only arithmetic/boolean blocks from multiple templates. Block order, expression shape, identifier lengths, and insertion positions vary by seed. Filler contains no meme phrases, global calls, environment access, debugger checks, loops, or externally visible writes. One block is generated for ordinary scripts and two for larger scripts (12 KB or 1,500+ tokens), unless random junk is disabled.
 - **Junk blocks:** the requested count is preserved, and blocks are distributed among top-level statement boundaries when possible instead of always being appended as a recognizable tail section.
-- **Anti-Tamper:** enabled by default; inserts a randomized-name Roblox runtime compatibility guard before the first executable statement. It checks required core APIs and confirms `RunService` can be obtained. It deliberately does not query debugger, hook, or inspection APIs and does not treat executor-provided APIs as suspicious. The VM's bytecode instruction stream also receives two runtime checksums when this option is enabled.
-- **Hook detection:** removed from the default executor-compatible pipeline. The legacy TypeScript option is accepted for compatibility but intentionally does not reject environments based on executor API names.
+- **Anti-Tamper diagnostics:** enabled by default; inserts a compact, randomized-name, fail-open capability snapshot before the first executable statement. It records whether optional `debug.gethook`, `debug.getinfo`, `debug.getconstant`, `debug.getprotos`, `debug.getconstants`, and `debug.dump` functions are available, and safely checks that `tostring({})` returns a string. These are diagnostic observations only: an API being present or absent does not stop execution. The guard does not require a particular executor API set or a `RunService` lookup. When VM virtualization is enabled, the VM helper separately checks its bytecode instruction stream with two lightweight checksums.
+- **Hook detection:** active-hook enforcement is not part of the current pipeline. The legacy TypeScript option remains accepted for API compatibility; optional API availability is not treated as proof of tampering.
 - **CFG flattening:** opt-in experimental pass; safe top-level `if/elseif/else` blocks with call or assignment statements are flattened into a state dispatcher. Branch identifiers and dispatch order vary by seed. Blocks containing local declarations, returns, loop control, nested statements, or comments are skipped.
-- **Experimental bytecode VM:** opt-in; translates supported constant arithmetic/boolean expressions and simple direct call statements with constant arguments into a stack-based bytecode stream. Opcode numbers and dispatch handler order are randomized per output. When Anti-Tamper is enabled, the emitted opcode/operand stream is checked with two lightweight runtime checksums before execution. This detects ordinary payload edits but is not cryptographic protection; constants and general script control flow are not yet fully virtualized.
-
+- **Experimental bytecode VM:** opt-in; translates supported constant arithmetic/boolean expressions and simple direct call statements with constant arguments into a stack-based bytecode stream. Opcode numbers and dispatch handler order are randomized per output. When Anti-Tamper is enabled, the emitted opcode/operand stream is checked with two lightweight runtime checksums before execution. This detects ordinary instruction edits but is not cryptographic protection; constants and general script control flow are not yet fully virtualized.
 
 ## Parser and static analysis
 
@@ -38,11 +37,11 @@ The transformation passes still use the current TypeScript parser for their sour
 
 This project targets **Luau**, not every Lua dialect or custom executor environment. Roblox global names and standard Luau libraries are kept intact, but arbitrary user-defined runtime APIs are not renamed when they are global references.
 
-String encryption currently targets ASCII literals of up to 4,096 characters. Numeric conversion remains limited to safe integers. The bytecode VM does not virtualize full scripts, and no client-side protection is unbreakable. The dual bytecode checksums are lightweight integrity checks, not cryptographic signatures; a modified client can alter or remove client-side checks.
+String encryption currently targets ASCII literals of up to 4,096 characters. Numeric conversion remains limited to safe integers. The bytecode VM does not virtualize full scripts, and no client-side protection is unbreakable. The dual bytecode checksums are lightweight integrity checks, not cryptographic signatures; a modified client can alter or remove client-side checks. Server-lock is not implemented yet; a real server-lock design requires a backend to hold and deliver protected payload data per authorized run, rather than embedding a secret in the client.
 
 ## Cloudflare Pages
 
-Keep the Pages output directory set to `public`. The build workflow generates `app.js`, `luau_core.js`, `luau_core.wasm`, and the `rust-core/` WASM module before publishing.
+Keep the Pages output directory set to `public`. The workflow generates `app.js`, `luau_core.js`, `luau_core.wasm`, and the `rust-core/` WASM module before publishing.
 
 ## Development
 
