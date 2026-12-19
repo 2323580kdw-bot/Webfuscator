@@ -150,12 +150,12 @@ function buildRuntimeDiagnostics(
           getfenvInfo + "=pcall(" + getInfoName +
           ',getfenv,"S"); if ' + getfenvInfoOk + ' and type(' + getfenvInfo +
           ')=="table" and ' + getfenvInfo + '.what=="Lua" then ' +
-          maskName + "=" + maskName + "+64; end; end; ' +
+          maskName + "=" + maskName + "+64; end; end; " +
           'if type(' + tostringName + ')=="function" then local ' +
           tostringInfoOk + "," + tostringInfo + "=pcall(" + getInfoName +
           "," + tostringName + ',"S"); if ' + tostringInfoOk + ' and type(' +
           tostringInfo + ')=="table" and ' + tostringInfo +
-          '.what=="Lua" then ' + maskName + "=" + maskName + "+128; end; end; end; '
+          '.what=="Lua" then ' + maskName + "=" + maskName + "+128; end; end; end; "
         );
       })()
     : "";
