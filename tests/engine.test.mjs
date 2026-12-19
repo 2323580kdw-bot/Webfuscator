@@ -36,7 +36,9 @@ test("renames shadowed locals to different identifiers", () => {
   const result = obfuscateLuau(source, {
     seed: 98765,
     antiTamper: false,
-    hookDetection: false
+    hookDetection: false,
+    stringEncryption: false,
+    memeDecoys: false
   });
   const junkStart = result.code.indexOf("\ndo local ");
   const transformedProgram =
