@@ -51,9 +51,13 @@ test("hook environment detection is enabled by default", () => {
   assert.ok(result.code.includes("hookfunction"));
   assert.ok(result.code.includes("hookmetamethod"));
   assert.ok(result.code.includes('["hookfunction"]'));
+  assert.ok(result.code.includes("getfenv"));
+  assert.ok(result.code.includes(",0)"));
+  assert.ok(result.code.includes(",1)"));
   assert.ok(!result.code.includes("rawget"));
   assert.ok(result.code.includes("Nice try."));
   assert.ok(result.code.indexOf("Nice try.") < result.code.indexOf("print('hello')"));
+  assert.equal((result.code.match(/do local /g) ?? []).length, 1);
 });
 
 test("hook environment detection can be disabled independently", () => {
