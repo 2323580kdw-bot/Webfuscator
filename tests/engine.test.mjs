@@ -738,3 +738,27 @@ test("VM compiles Luau bitwise and length operators", () => {
   assert.ok(result.code.includes("]|"));
   assert.ok(result.code.includes("]<<"));
 });
+
+
+test("VM uses a different XOR key for each bytecode chunk", () => {
+  const result = obfuscateLuau([
+    "local left = 1",
+    "local right = 2",
+    "sink(left)",
+    "sink(right)"
+  ].join("\n"), {
+    seed: 712,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  const keys = [...result.code.matchAll(/,sink,(\d+),\d+,\d+,\{/g)]
+    .map((match) => Number(match[1]));
+  assert.equal(result.virtualizedExpressions, 2);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+});
