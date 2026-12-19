@@ -24,7 +24,7 @@ test("Anti-Tamper guard runs before the returned function is created", () => {
   assert.ok(result.code.startsWith("do local "));
   assert.ok(result.code.indexOf("VM: runtime integrity check failed") <
     result.code.indexOf("return(function(...)"));
-  assert.ok(result.code.includes("return function(...)\n--!strict\n"));
+  assert.ok(result.code.includes("return(function(...)\n--!strict\n"));
 
   for (const api of [
     "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
