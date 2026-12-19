@@ -64,6 +64,7 @@ const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
+// Debug APIs differ between Roblox, Studio, and executor runtimes; keep this probe opt-in.
 const debugDetectionInput = getElement<HTMLInputElement>("debugDetection");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
 const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
