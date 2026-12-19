@@ -111,6 +111,8 @@ const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
 const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
+const wrapperStartInput = getElement<HTMLTextAreaElement>("wrapperStart");
+const wrapperEndInput = getElement<HTMLTextAreaElement>("wrapperEnd");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
 const status = getElement<HTMLDivElement>("status");
@@ -174,7 +176,9 @@ obfuscateButton.addEventListener("click", async () => {
       seed,
       antiTamper: antiTamperInput.checked,
       vmVirtualization: vmVirtualizationInput.checked,
-      cfgFlattening: cfgFlatteningInput.checked
+      cfgFlattening: cfgFlatteningInput.checked,
+      wrapperStart: wrapperStartInput.value.length > 0 ? wrapperStartInput.value : undefined,
+      wrapperEnd: wrapperEndInput.value.length > 0 ? wrapperEndInput.value : undefined
     });
 
     status.textContent = "Checking generated output with the official Luau parser...";
