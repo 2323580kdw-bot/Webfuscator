@@ -112,14 +112,22 @@ test("preserves Roblox APIs and standard Luau library globals", () => {
   assert.ok(!result.code.includes("local rounded ="));
 });
 
-test("protects supported ASCII string literals", () => {
+test("encrypts supported ASCII string literals with a runtime decoder", () => {
   const result = obfuscateLuau('local greeting = "hello"; print(greeting)', {
-    seed: 12
+    seed: 12,
+    renameLocals: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false
   });
 
   assert.equal(result.protectedStrings, 1);
-  assert.ok(result.code.includes("string.char(104,101,108,108,111)"));
+  assert.equal(result.encryptedStrings, 1);
+  assert.ok(result.code.includes("string.char,table.concat"));
+  assert.ok(result.code.includes("%256"));
   assert.ok(!result.code.includes('"hello"'));
+  assert.ok(!result.code.includes("string.char(104,101,108,108,111)"));
 });
 
 test("protects strings safely inside print calls and Lua call-sugar syntax", () => {
@@ -132,13 +140,22 @@ test("protects strings safely inside print calls and Lua call-sugar syntax", () 
     "end"
   ].join("\n");
 
-  const result = obfuscateLuau(source, { seed: 818 });
+  const result = obfuscateLuau(source, {
+    seed: 818,
+    renameLocals: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false
+  });
 
   assert.equal(result.protectedStrings, 2);
-  assert.ok(result.code.includes("print((string.char("));
-  assert.ok(result.code.includes("warn (string.char("));
-  assert.ok(!result.code.includes("printstring.char"));
-  assert.ok(!result.code.includes("warnstring.char"));
+  assert.equal(result.encryptedStrings, 2);
+  assert.ok(result.code.includes("print(("));
+  assert.ok(result.code.includes("warn ("));
+  assert.ok(result.code.includes("string.char,table.concat"));
+  assert.ok(!result.code.includes('print("[RAWGET]"'));
+  assert.ok(!result.code.includes('warn "[RAWGET]"'));
 });
 
 test("CFG flattening converts simple top-level call-only branches", () => {
@@ -216,6 +233,43 @@ test("junk optimization emits one temporary local without throwaway tables", () 
   assert.ok(!result.code.includes("= { ["));
 });
 
+test("bytecode VM virtualizes simple direct calls and encrypts their string arguments", () => {
+  const result = obfuscateLuau('print("hello world")', {
+    seed: 1817,
+    renameLocals: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    stringEncryption: true,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("table.unpack"));
+  assert.ok(result.code.includes(",17,1"));
+  assert.ok(result.code.includes("string.char,table.concat"));
+  assert.equal(result.encryptedStrings, 1);
+  assert.ok(!result.code.includes("hello world"));
+  assert.ok(!result.code.includes('print("hello world")'));
+});
+
+test("string encryption can be disabled independently", () => {
+  const result = obfuscateLuau('print("hello world")', {
+    seed: 1816,
+    renameLocals: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    stringEncryption: false
+  });
+
+  assert.equal(result.encryptedStrings, 0);
+  assert.ok(result.code.includes('"hello world"'));
+  assert.ok(!result.code.includes("string.char,table.concat"));
+});
+
 test("VM virtualization compiles supported pure expressions into bytecode", () => {
   const result = obfuscateLuau("local total = (10 + 2) * 3\nreturn total", {
     seed: 1818,
@@ -266,20 +320,35 @@ test("VM virtualization selects the largest nested expression once", () => {
   assert.equal(result.virtualizedExpressions, 1);
 });
 
-test("does not rewrite strings when the original source shadows string", () => {
+test("string encryption still works when user code shadows the string library", () => {
   const source = 'local string = {}; local greeting = "hello"; print(greeting)';
-  const result = obfuscateLuau(source, { seed: 13 });
+  const result = obfuscateLuau(source, {
+    seed: 13,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    renameLocals: false
+  });
 
-  assert.equal(result.protectedStrings, 0);
-  assert.ok(result.code.includes('"hello"'));
+  assert.equal(result.encryptedStrings, 1);
+  assert.ok(!result.code.includes('"hello"'));
 });
 
-test("does not rewrite strings when string.char is reassigned", () => {
+test("string encryption captures its decoder dependency before string.char is reassigned", () => {
   const source = 'string.char = function(...) return "" end; local greeting = "hello"';
-  const result = obfuscateLuau(source, { seed: 131 });
+  const result = obfuscateLuau(source, {
+    seed: 131,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    renameLocals: false
+  });
 
-  assert.equal(result.protectedStrings, 0);
-  assert.ok(result.code.includes('"hello"'));
+  assert.equal(result.encryptedStrings, 1);
+  assert.ok(!result.code.includes('"hello"'));
+  assert.ok(result.code.indexOf("string.char,table.concat") < result.code.indexOf("string.char ="));
 });
 
 test("obfuscates safe integers without putting meme text in numeric expressions", () => {
