@@ -542,8 +542,8 @@ test("CFG flattening accepts safe assignments and randomizes branch dispatch", (
 
   assert.equal(first.flattenedIfStatements, 1);
   assert.equal(second.flattenedIfStatements, 1);
-  assert.ok(first.code.includes("total=10"));
-  assert.ok(first.code.includes("total=20"));
+  assert.match(first.code, /total\\s*=\\s*10/);
+  assert.match(first.code, /total\\s*=\\s*20/);
   assert.ok(first.code.includes("return total"));
   assert.notEqual(first.code, second.code);
 });
