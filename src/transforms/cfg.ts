@@ -19,6 +19,8 @@ type Edit = {
   replacement: string;
 };
 
+type TokenRange = { start: number; end: number };
+
 export interface CfgFlattenResult {
   code: string;
   flattenedIfStatements: number;
@@ -62,16 +64,49 @@ function toOffset(
   return offset;
 }
 
-function isSimpleBlock(block: Block): boolean {
+// A dispatcher adds a loop around the original branch bodies. Statements
+// with loop-control or function/chunk returns are deliberately excluded so
+// break/continue/return keep their original target and control-flow meaning.
+const SAFE_BRANCH_STATEMENTS = new Set([
+  "CallStatement",
+  "AssignmentStatement",
+  "CompoundAssignmentStatement",
+  "LocalStatement",
+  "LocalFunctionStatement",
+  "FunctionDeclarationStatement",
+  "TypeAliasStatement",
+  "ExportTypeAliasStatement"
+]);
+
+function isFlattenableBlock(block: Block): boolean {
   return block.statements.every((statement) =>
-    statement.type === "CallStatement" || statement.type === "AssignmentStatement"
+    SAFE_BRANCH_STATEMENTS.has(statement.type)
   );
 }
 
-function printSimpleStatements(statements: Statement[]): string {
+function printBranchStatements(statements: Statement[]): string {
   return statements
     .map((statement) => print(statement, { compact: true }))
     .join("; ");
+}
+
+function hasCommentOutsideTokens(
+  source: string,
+  start: number,
+  end: number,
+  tokenRanges: TokenRange[]
+): boolean {
+  let tokenIndex = 0;
+  for (let index = start; index + 1 < end; index += 1) {
+    if (source[index] !== "-" || source[index + 1] !== "-") continue;
+
+    while (tokenIndex < tokenRanges.length && tokenRanges[tokenIndex].end <= index) {
+      tokenIndex += 1;
+    }
+    const token = tokenRanges[tokenIndex];
+    if (!token || index < token.start || index >= token.end) return true;
+  }
+  return false;
 }
 
 function flattenIf(
@@ -123,7 +158,7 @@ function flattenIf(
   }
 
   const dispatchParts = dispatchEntries.map((entry, index) => {
-    const body = printSimpleStatements(entry.statements);
+    const body = printBranchStatements(entry.statements);
     const keyword = index === 0 ? "if " : "elseif ";
     return keyword + stateName + "==" + entry.id + " then " +
       body + "; " + stateName + "=0 ";
@@ -138,10 +173,12 @@ function flattenIf(
 }
 
 /**
- * Conservative first CFG pass: only top-level if/elseif/else blocks whose
- * branches contain call statements exclusively are transformed. Blocks with
- * local declarations, returns, loop control, nested statements, or comments
- * remain untouched to preserve lexical scope and source annotations.
+ * Conservative CFG flattening for top-level if/elseif/else statements.
+ * Branches may contain ordinary calls, assignments, compound assignments,
+ * and branch-local declarations/functions/type aliases. Return, break,
+ * continue, nested control-flow and do-blocks are skipped to preserve scope
+ * and loop-control semantics. Comments are detected outside lexer tokens, so
+ * '--' inside a string no longer causes a false skip.
  */
 export function flattenSimpleIfStatements(
   source: string,
@@ -150,6 +187,14 @@ export function flattenSimpleIfStatements(
 ): CfgFlattenResult {
   const offsets = lineOffsets(source);
   const tokens = tokenize(source);
+  const tokenRanges: TokenRange[] = tokens
+    .filter((token) => token.type !== "EOF")
+    .map((token) => ({
+      start: toOffset(token as PositionedNode, "start", offsets, source.length),
+      end: toOffset(token as PositionedNode, "end", offsets, source.length)
+    }))
+    .sort((left, right) => left.start - right.start);
+
   const usedNames = new Set(
     tokens
       .filter((token) => token.type === "Identifier")
@@ -163,15 +208,13 @@ export function flattenSimpleIfStatements(
     if (statement.type !== "IfStatement") continue;
     const candidate = statement as IfStatement;
 
-    if (!candidate.clauses.every((clause) => isSimpleBlock(clause.body))) continue;
-    if (candidate.alternate && !isSimpleBlock(candidate.alternate)) continue;
+    if (!candidate.clauses.every((clause) => isFlattenableBlock(clause.body))) continue;
+    if (candidate.alternate && !isFlattenableBlock(candidate.alternate)) continue;
 
     const start = toOffset(candidate, "start", offsets, source.length);
     const end = toOffset(candidate, "end", offsets, source.length);
     if (end <= start) continue;
-
-    // Conservative comment detection: '--' in a literal also causes a skip.
-    if (source.slice(start, end).includes("--")) continue;
+    if (hasCommentOutsideTokens(source, start, end, tokenRanges)) continue;
 
     edits.push({
       start,
