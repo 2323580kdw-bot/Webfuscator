@@ -141,6 +141,56 @@ test("protects strings safely inside print calls and Lua call-sugar syntax", () 
   assert.ok(!result.code.includes("warnstring.char"));
 });
 
+test("VM virtualization compiles supported pure expressions into bytecode", () => {
+  const result = obfuscateLuau("local total = (10 + 2) * 3\\nreturn total", {
+    seed: 1818,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("Invalid VM opcode"));
+  assert.ok(result.code.includes("return total"));
+  assert.ok(result.code.includes("({1,1,1,2"));
+});
+
+test("VM virtualization leaves expressions with calls or identifiers unchanged", () => {
+  const source = "local result = math.floor(3.5) + 1";
+  const result = obfuscateLuau(source, {
+    seed: 1819,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 0);
+  assert.equal(result.code, source);
+});
+
+test("VM virtualization selects the largest nested expression once", () => {
+  const result = obfuscateLuau("return ((2 + 3) * 4)", {
+    seed: 1820,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+});
+
 test("does not rewrite strings when the original source shadows string", () => {
   const source = 'local string = {}; local greeting = "hello"; print(greeting)';
   const result = obfuscateLuau(source, { seed: 13 });
