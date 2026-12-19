@@ -1,5 +1,49 @@
 import { obfuscateLuau } from "./engine";
 
+type RustAnalysisReport = {
+  ok: boolean;
+  parser: string;
+  input_bytes: number;
+  line_count: number;
+  top_level_statements: number;
+  diagnostics: string[];
+};
+
+type RustAnalyzerModule = {
+  default: () => Promise<unknown>;
+  analyze_luau_json(source: string): string;
+};
+
+let rustAnalyzerPromise: Promise<RustAnalyzerModule> | null = null;
+
+async function getRustAnalyzer(): Promise<RustAnalyzerModule> {
+  if (!rustAnalyzerPromise) {
+    rustAnalyzerPromise = (async () => {
+      const modulePath = "./rust-core/webfuscator_core.js";
+      const loaded = (await import(modulePath)) as Partial<RustAnalyzerModule>;
+      if (typeof loaded.default !== "function" || typeof loaded.analyze_luau_json !== "function") {
+        throw new Error("The Rust WASM analyzer could not be initialized.");
+      }
+      await loaded.default();
+      return loaded as RustAnalyzerModule;
+    })();
+  }
+  return rustAnalyzerPromise;
+}
+
+async function analyzeWithRust(source: string): Promise<string> {
+  try {
+    const analyzer = await getRustAnalyzer();
+    const report = JSON.parse(analyzer.analyze_luau_json(source)) as RustAnalysisReport;
+    if (!report.ok) {
+      return "Rust AST reported " + report.diagnostics.length + " diagnostic(s)";
+    }
+    return "Rust AST " + report.top_level_statements + " top-level statements";
+  } catch {
+    return "Rust AST sidecar unavailable";
+  }
+}
+
 type NativeParserModule = {
   ccall(
     identifier: string,
@@ -63,7 +107,6 @@ const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation
 const randomJunkInput = getElement<HTMLInputElement>("randomJunk");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
-const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
 const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
@@ -96,6 +139,7 @@ obfuscateButton.addEventListener("click", async () => {
       throw new Error("Input is not valid Luau:\n" + inputDiagnostics);
     }
 
+    const rustSummary = await analyzeWithRust(source);
     const result = obfuscateLuau(source, {
       renameLocals: renameLocalsInput.checked,
       stringEncryption: stringEncryptionInput.checked,
@@ -103,7 +147,6 @@ obfuscateButton.addEventListener("click", async () => {
       randomJunk: randomJunkInput.checked,
       junkBlocks,
       antiTamper: antiTamperInput.checked,
-      hookDetection: hookDetectionInput.checked,
       vmVirtualization: vmVirtualizationInput.checked,
       cfgFlattening: cfgFlatteningInput.checked
     });
@@ -124,8 +167,8 @@ obfuscateButton.addEventListener("click", async () => {
       result.insertedJunkBlocks + " randomized junk blocks · " +
       result.virtualizedExpressions + " VM chunks · " +
       result.flattenedIfStatements + " CFG blocks · " +
-      (result.antiTamperApplied ? "anti-tamper + debug checks enabled" : "anti-tamper + debug checks skipped") + " · " +
-      (result.hookDetectionApplied ? "hook detection enabled." : "hook detection skipped.");
+      (result.antiTamperApplied ? "runtime compatibility checks enabled" : "runtime compatibility checks skipped") + " · " +
+      rustSummary + ".";
   } catch (error) {
     outputInput.value = "";
     const message = error instanceof Error ? error.message : String(error);
@@ -152,4 +195,4 @@ copyButton.addEventListener("click", async () => {
   }
 });
 
-status.textContent = "TypeScript transforms + official Luau C++/WASM parser ready.";
+status.textContent = "TypeScript transforms + official Luau parser + Rust WASM analyzer ready.";
