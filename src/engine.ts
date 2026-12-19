@@ -8,6 +8,8 @@ import { virtualizeConstantExpressions } from "./transforms/vm";
 
 export interface ObfuscationOptions {
   renameLocals?: boolean;
+  stringEncryption?: boolean;
+  /** @deprecated Use stringEncryption. */
   stringProtection?: boolean;
   numericObfuscation?: boolean;
   memeDecoys?: boolean;
@@ -23,6 +25,7 @@ export interface ObfuscationResult {
   code: string;
   renamedBindings: number;
   protectedStrings: number;
+  encryptedStrings: number;
   obfuscatedNumbers: number;
   memeExpressions: number;
   insertedJunkBlocks: number;
@@ -60,6 +63,7 @@ export function obfuscateLuau(
   let code = source;
   let renamedBindings = 0;
   let protectedStrings = 0;
+  let encryptedStrings = 0;
   let obfuscatedNumbers = 0;
   let memeExpressions = 0;
   let insertedJunkBlocks = 0;
@@ -69,15 +73,15 @@ export function obfuscateLuau(
   let virtualizedExpressions = 0;
   let flattenedIfStatements = 0;
 
-  // Literal rewriting runs against original scopes, before local renaming.
-  // Number expressions are independent from meme/junk generation.
+  // Numeric literal rewriting runs before the VM so bytecode operands remain
+  // exact. String literals are encrypted after code generation, including
+  // constants embedded in the generated VM and runtime guard.
   const literals = transformLiterals(code, program, seed, {
-    strings: options.stringProtection !== false,
+    strings: false,
     numbers: options.numericObfuscation !== false
   });
 
   code = literals.code;
-  protectedStrings = literals.protectedStrings;
   obfuscatedNumbers = literals.obfuscatedNumbers;
   program = parse(code, { syntax: "luau" });
 
@@ -134,6 +138,20 @@ export function obfuscateLuau(
     debugDetectionApplied = guarded.debugDetectionApplied;
   }
 
+  const stringEncryptionEnabled =
+    options.stringEncryption ?? (options.stringProtection !== false);
+  if (stringEncryptionEnabled) {
+    const stringResult = transformLiterals(
+      code,
+      parse(code, { syntax: "luau" }),
+      (seed ^ 0x3a71c92d) >>> 0,
+      { strings: true, numbers: false }
+    );
+    code = stringResult.code;
+    encryptedStrings = stringResult.encryptedStrings;
+    protectedStrings = stringResult.protectedStrings;
+  }
+
   // Fail closed: every generated result must remain syntactically valid Luau.
   parse(code, { syntax: "luau" });
 
@@ -141,6 +159,7 @@ export function obfuscateLuau(
     code,
     renamedBindings,
     protectedStrings,
+    encryptedStrings,
     obfuscatedNumbers,
     memeExpressions,
     insertedJunkBlocks,
