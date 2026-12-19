@@ -411,9 +411,12 @@ export function virtualizeConstantExpressions(
     if (expression.type === "CallExpression") {
       callableArgument = "," + renderCallable(expression.callee);
     }
-    const replacement =
-      "(" + helperName + "({" + instructions.join(",") + "},{" +
-      constants.join(",") + "}" + callableArgument + "))";
+    const helperCall =
+      helperName + "({" + instructions.join(",") + "},{" +
+      constants.join(",") + "}" + callableArgument + ")";
+    const replacement = expression.type === "CallExpression"
+      ? helperCall
+      : "(" + helperCall + ")";
     edits.push({ start, end, replacement });
   }
 
