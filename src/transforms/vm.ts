@@ -171,6 +171,18 @@ function isSimpleCallable(expression: Expression): boolean {
     expression.property.type === "Identifier";
 }
 
+function renderCallable(expression: Expression): string {
+  if (expression.type === "Identifier") return expression.name;
+  if (
+    expression.type === "MemberExpression" &&
+    expression.object.type === "Identifier" &&
+    expression.property.type === "Identifier"
+  ) {
+    return expression.object.name + "." + expression.property.name;
+  }
+  throw new Error("Unsupported VM call target reached the renderer.");
+}
+
 function isVirtualizableCall(expression: Expression): boolean {
   if (expression.type !== "CallExpression" || !isSimpleCallable(expression.callee)) {
     return false;
@@ -397,17 +409,7 @@ export function virtualizeConstantExpressions(
     compileExpression(expression, instructions, constants);
     let callableArgument = ",nil";
     if (expression.type === "CallExpression") {
-      const callee = expression.callee as ExpressionNode;
-      const calleeStart = positionToOffset(
-        callee.line.start, callee.column.start, offsets, source.length
-      );
-      const calleeEnd = positionToOffset(
-        callee.line.end, callee.column.end, offsets, source.length
-      );
-      if (calleeEnd <= calleeStart) {
-        throw new Error("VM call target has an invalid source range.");
-      }
-      callableArgument = "," + source.slice(calleeStart, calleeEnd);
+      callableArgument = "," + renderCallable(expression.callee);
     }
     const replacement =
       "(" + helperName + "({" + instructions.join(",") + "},{" +
