@@ -59,31 +59,11 @@ function chooseMemeStrings(
 
 function makeMemeBlock(
   phrase: string,
-  value: number,
   nextName: () => string
 ): string {
-  const lengthName = nextName();
-  const tableName = nextName();
-
-  // Each troll phrase occurs once. Its length is reused through a local,
-  // so the text stays inside junk and is not repeated in its own expression.
-  return (
-    "do local " +
-    lengthName +
-    " = #(" +
-    JSON.stringify(phrase) +
-    "); local " +
-    tableName +
-    " = { [" +
-    lengthName +
-    "] = ((" +
-    value +
-    " + " +
-    lengthName +
-    ") - " +
-    lengthName +
-    ") } end"
-  );
+  const name = nextName();
+  // Preserve one decoy occurrence without allocating an unused table.
+  return "do local " + name + " = #(" + JSON.stringify(phrase) + ") end";
 }
 
 function makeArithmeticBlock(
@@ -95,32 +75,16 @@ function makeArithmeticBlock(
   const offset = 3 + (random() % 997);
   const shape = random() % 4;
 
-  if (shape === 0) {
-    return "do local " + name + " = ((" + value + " + " + offset + ") - " + offset + ") end";
-  }
+  const expression = shape === 0
+    ? "((" + value + " + " + offset + ") - " + offset + ")"
+    : shape === 1
+      ? "((" + value + " - " + offset + ") + " + offset + ")"
+      : shape === 2
+        ? "((" + value + " * 2) / 2)"
+        : "(" + value + "^1)";
 
-  if (shape === 1) {
-    return "do local " + name + " = ((" + value + " - " + offset + ") + " + offset + ") end";
-  }
-
-  if (shape === 2) {
-    const key = 1 + (random() % 31);
-    return (
-      "do local " +
-      name +
-      " = { [" +
-      key +
-      "] = ((" +
-      value +
-      " + " +
-      offset +
-      ") - " +
-      offset +
-      ") } end"
-    );
-  }
-
-  return "do local " + name + " = ((" + value + " * 2) / 2) end";
+  // One local per block; no throwaway table or second temporary local.
+  return "do local " + name + " = " + expression + " end";
 }
 
 export function insertHarmlessJunk(
@@ -161,8 +125,7 @@ export function insertHarmlessJunk(
   const blocks: string[] = [];
 
   for (let index = 0; index < memeCount; index += 1) {
-    const value = 1000 + (random() % 1_000_000);
-    blocks.push(makeMemeBlock(selectedMemes[index], value, nextName));
+    blocks.push(makeMemeBlock(selectedMemes[index], nextName));
   }
 
   while (blocks.length < count) {
