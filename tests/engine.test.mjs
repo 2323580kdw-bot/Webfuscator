@@ -712,3 +712,25 @@ test("VM call helper propagates multiple return values", () => {
   assert.match(result.code, /local first, second = [A-Za-z_][A-Za-z0-9_]*\(\{/);
   assert.ok(result.code.includes("getPair"));
 });
+
+
+test("VM compiles Luau bitwise and length operators", () => {
+  const source = [
+    "local mask = 7",
+    "local value = 3",
+    'return (mask & value) | (mask << 1), ~mask, #"abc"'
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 711,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 3);
+  assert.ok(result.code.includes("Invalid VM opcode"));
+  assert.ok(result.code.includes("BITWISE") === false);
+});
