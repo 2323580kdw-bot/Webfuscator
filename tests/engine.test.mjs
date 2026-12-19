@@ -607,3 +607,68 @@ test("rejects invalid Luau instead of returning changed output", () => {
 test("rejects junk counts outside the supported range", () => {
   assert.throws(() => obfuscateLuau("print('ok')", { junkBlocks: 51 }));
 });
+
+
+test("CFG flattening reaches safe branches inside functions and loops", () => {
+  const source = [
+    "local function tick()",
+    "  if ready then startRound() else stopRound() end",
+    "  while active do",
+    "    if paused then waitRound() else resumeRound() end",
+    "  end",
+    "end"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 606,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    cfgFlattening: true
+  });
+
+  assert.equal(result.flattenedIfStatements, 2);
+  assert.ok(result.code.includes("startRound()"));
+  assert.ok(result.code.includes("resumeRound()"));
+  assert.equal(countOccurrences(result.code, "repeat "), 2);
+  assert.equal(countOccurrences(result.code, "until "), 2);
+});
+
+test("VM loads lexical values and preserves nil argument positions", () => {
+  const source = [
+    "local left = 10",
+    "local right = 20",
+    "local function sink(...) end",
+    "sink(left + right, nil, left)"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 707,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.match(result.code, /,\{left,right,left\}\)/);
+  assert.match(result.code, /\[[A-Za-z_][A-Za-z0-9_]*\]=nil;/);
+  assert.ok(result.code.includes("table.unpack or unpack"));
+});
+
+test("VM can virtualize nil-based unary expressions", () => {
+  const result = obfuscateLuau("return not nil", {
+    seed: 708,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("Invalid VM opcode"));
+});
