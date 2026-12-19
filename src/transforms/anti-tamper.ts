@@ -71,10 +71,10 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
  * Adds runtime capability checks and rejects suspicious inspection environments.
  *
  * The current environment is resolved through getfenv() with _G fallback.
- * Optional debug/executor APIs are only checked for availability; they are
- * never invoked, modified, or disabled. Missing APIs and unusual environments
- * do not stop user code. Actual generated-VM bytecode integrity is handled by
- * the VM helper, independently from these compatibility diagnostics.
+ * Executor inspection APIs are treated as analysis-capability signals. The
+ * protected-call result is consumed: a failed probe or non-zero detection mask
+ * stops execution. This heuristic can flag an executor even without an active
+ * hook, because API availability does not prove active inspection.
  */
 function buildRuntimeDiagnostics(nextName: () => string): string {
   const [
@@ -88,13 +88,13 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
   ];
 
   const apiChecks = apiNames.map((api, index) =>
-    'if type(' + debugLibraryName + "." + api + ')==="function" then ' +
+    'if type(' + debugLibraryName + "." + api + ')=="function" then ' +
     maskName + "=" + maskName + "+" + (1 << index) + "; end; "
   ).join("");
 
   // A reported active hook is a separate signal from API availability.
   const activeHookCheck =
-    'if type(' + debugLibraryName + '.gethook)==="function" then local ' +
+    'if type(' + debugLibraryName + '.gethook)=="function" then local ' +
     hookOkName + "," + hookValueName + "=pcall(" + debugLibraryName +
     '.gethook); if not ' + hookOkName + " or " + hookValueName +
     "~=nil then " + maskName + "=" + maskName + "+256; end; end; ";
@@ -102,13 +102,13 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
   return (
     "do local " + checkOkName + "," + detectedMaskName + "=pcall(function() " +
     "local " + environmentName +
-    '=(type(getfenv)==="function" and getfenv()) or _G; local ' +
-    debugLibraryName + "=(type(" + environmentName + ')==="table" and ' +
+    '=(type(getfenv)=="function" and getfenv()) or _G; local ' +
+    debugLibraryName + "=(type(" + environmentName + ')=="table" and ' +
     environmentName + ".debug) or debug; local " + maskName + "=0; " +
-    'if type(' + debugLibraryName + ')==="table" then ' +
+    'if type(' + debugLibraryName + ')=="table" then ' +
     apiChecks + activeHookCheck + "end; " +
     "local " + tostringName + "=(type(" + environmentName +
-    ')==="table" and ' + environmentName + ".tostring) or tostring; local " +
+    ')=="table" and ' + environmentName + ".tostring) or tostring; local " +
     tostringOkName + "," + tostringValueName + "=pcall(" + tostringName +
     ',{}); if not ' + tostringOkName + ' or type(' + tostringValueName +
     ')~="string" then ' + maskName + "=" + maskName + "+512; end; return " +
@@ -119,9 +119,9 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
 }
 
 /**
- * Inserts compact, non-blocking runtime diagnostics before the first
- * executable statement. Optional executor APIs are recorded as capabilities,
- * not treated as tampering signals. Missing APIs never stop script execution.
+ * Inserts a runtime inspection guard before the first executable statement.
+ * Executor debug APIs are treated as analysis-capability signals, and the
+ * protected-call result determines whether execution may continue.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
