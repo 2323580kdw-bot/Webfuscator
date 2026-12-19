@@ -800,7 +800,7 @@ test("VM uses a different XOR key for each bytecode chunk", () => {
 });
 
 
-test("wraps every generated chunk in a returned vararg function", () => {
+test("wraps every generated chunk in an immediately invoked vararg function", () => {
   const source = [
     "local function relay(...)",
     "  return ...",
