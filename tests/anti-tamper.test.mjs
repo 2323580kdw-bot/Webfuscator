@@ -11,7 +11,7 @@ const minimalOptions = {
 };
 
 function wrapped(source) {
-  return "return function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end";
+  return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)";
 }
 
 test("Anti-Tamper guard runs before the returned function is created", () => {
@@ -23,7 +23,7 @@ test("Anti-Tamper guard runs before the returned function is created", () => {
   assert.equal(result.hookDetectionApplied, true);
   assert.ok(result.code.startsWith("do local "));
   assert.ok(result.code.indexOf("VM: runtime integrity check failed") <
-    result.code.indexOf("return function(...)"));
+    result.code.indexOf("return(function(...)"));
   assert.ok(result.code.includes("return function(...)\n--!strict\n"));
 
   for (const api of [
@@ -104,7 +104,7 @@ test("Hook Detection can be enabled independently from Anti-Tamper", () => {
   assert.ok(result.code.startsWith("do local "));
   assert.ok(result.code.includes('"gethook"'));
   assert.ok(result.code.includes('.what=="Lua"'));
-  assert.ok(result.code.indexOf("return function(...)") > 0);
+  assert.ok(result.code.indexOf("return(function(...)") > 0);
 });
 
 test("hook probes can be disabled while base Anti-Tamper remains enabled", () => {
@@ -119,5 +119,5 @@ test("hook probes can be disabled while base Anti-Tamper remains enabled", () =>
   assert.equal(result.debugDetectionApplied, true);
   assert.ok(result.code.includes("tostring"));
   assert.ok(!result.code.includes('"gethook"'));
-  assert.ok(result.code.indexOf("return function(...)") > 0);
+  assert.ok(result.code.indexOf("return(function(...)") > 0);
 });
