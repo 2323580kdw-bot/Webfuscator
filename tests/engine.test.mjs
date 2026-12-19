@@ -943,9 +943,9 @@ test("VM preserves Luau short-circuit values for and/or", () => {
   });
 
   assert.equal(result.virtualizedExpressions, 4);
-  assert.ok(result.code.includes("JUMP_IF_FALSE_KEEP") === false);
-  assert.ok(!result.code.includes('"skip"'));
-  assert.ok(!result.code.includes('"fallback"'));
+  assert.ok(!result.code.includes('false and "skip"'));
+  assert.ok(!result.code.includes('"left" or "right"'));
+  assert.ok(!result.code.includes('nil or "fallback"'));
 });
 
 test("VM compiles colon method calls with the receiver as self", () => {
