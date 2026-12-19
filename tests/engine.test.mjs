@@ -7,7 +7,7 @@ function countOccurrences(source, value) {
 }
 
 function wrapped(source) {
-  return "return function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end";
+  return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)";
 }
 
 test("renames a local while preserving comments and CRLF line endings", () => {
@@ -22,7 +22,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.equal(result.renamedBindings, 1);
   assert.ok(result.code.startsWith("local "));
   assert.equal(result.hookDetectionApplied, true);
-  assert.ok(result.code.indexOf("VM: runtime integrity check failed") < result.code.indexOf("return function(...)"));
+  assert.ok(result.code.indexOf("VM: runtime integrity check failed") < result.code.indexOf("return(function(...)"));
   assert.ok(result.code.includes("return function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
@@ -610,6 +610,13 @@ test("VM bytecode and dispatch layout vary with the output seed", () => {
   assert.equal(first.virtualizedExpressions, 1);
   assert.equal(second.virtualizedExpressions, 1);
   assert.notEqual(first.code, second.code);
+  const dispatchIds = [...first.code.matchAll(/==([0-9]{3,5})/g)]
+    .map((match) => Number(match[1]));
+  assert.ok(dispatchIds.length >= 25, "expected randomized VM dispatch identifiers");
+  assert.ok(dispatchIds.every((value) => value > 255),
+    "VM opcodes should use sparse 16-bit identifiers");
+  assert.ok(first.code.includes("local _msec=(function()"),
+    "VM helper should use the compact IIFE-style header");
 });
 
 test("uses Rust-generated junk blocks supplied by the browser WASM backend", () => {
@@ -780,7 +787,7 @@ test("VM uses a different XOR key for each bytecode chunk", () => {
     vmVirtualization: true
   });
 
-  const keys = [...result.code.matchAll(/,([0-9]+),[0-9]+,[0-9]+,\{sink,(?:left|right)\}\)/g)]
+  const keys = [...result.code.matchAll(/,([0-9]+),[0-9]+,[0-9]+,[0-9]+,\{sink,(?:left|right)\}\)/g)]
     .map((match) => Number(match[1]));
   assert.equal(result.virtualizedExpressions, 2);
   assert.equal(keys.length, 2);
@@ -806,10 +813,10 @@ test("wraps every generated chunk in a returned vararg function", () => {
     cfgFlattening: false
   });
 
-  assert.ok(result.code.startsWith("return function(...)\n"));
+  assert.ok(result.code.startsWith("return(function(...)\n"));
   assert.ok(result.code.includes("local function relay(...)"));
   assert.ok(result.code.includes("return relay(1, 2, 3)"));
-  assert.ok(result.code.endsWith("\nend"));
+  assert.ok(result.code.endsWith("\nend)"));
 });
 
 
