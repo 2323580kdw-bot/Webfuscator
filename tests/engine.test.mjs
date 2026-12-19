@@ -416,8 +416,9 @@ test("string encryption captures its decoder dependency before string.char is re
     renameLocals: false
   });
 
-  assert.equal(result.encryptedStrings, 1);
+  assert.equal(result.encryptedStrings, 2);
   assert.ok(!result.code.includes('"hello"'));
+  assert.ok(!result.code.includes('""'));
   assert.ok(result.code.indexOf("string.char,table.concat") < result.code.indexOf("string.char ="));
 });
 
