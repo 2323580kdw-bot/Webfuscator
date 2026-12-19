@@ -563,13 +563,11 @@ function applyEdits(source: string, edits: SourceEdit[]): string {
 }
 
 /**
- * Virtualizes pure arithmetic expressions and eligible direct calls in
- * statement or expression position. Values referenced by identifier are
- * captured at the original call site and loaded through LOAD_EXTERNAL,
- * preserving lexical scope without resolving names in the VM. Ineligible
- * outer calls are traversed so safe inner calls can still be virtualized.
- * Method calls, indexing, closures, tables and general control flow remain
- * ordinary Luau.
+ * Experimental expression bytecode compiler. Supported expression trees
+ * include scalar operators, table constructors, member/index reads,
+ * if-expressions and eligible direct calls. Lexical identifier values are
+ * captured at their original source location. Statement bodies, methods,
+ * closures and general function control flow remain ordinary Luau.
  */
 export function virtualizeConstantExpressions(
   source: string,
