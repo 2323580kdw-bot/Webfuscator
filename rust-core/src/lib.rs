@@ -142,7 +142,7 @@ fn make_rust_junk_block(rng: &mut JunkRng) -> String {
     let c = rng.number(c_value);
     let d = rng.number(d_value);
 
-    match rng.next() % 30 {
+    match rng.next() % 48 {
         0 => format!("do local {}=({}+{})-{} end", x, a, b, b),
         1 => format!("do local {}=({}*{})/{} end", x, a, b, b),
         2 => format!("do local {}=({}^2)%{} end", x, a, c),
@@ -172,7 +172,25 @@ fn make_rust_junk_block(rng: &mut JunkRng) -> String {
         26 => format!("do local {}=({}=={}) ~= ({}~={}) end", x, a, b, a, b),
         27 => format!("do local {}=not ({}>={}) and ({}~={}) end", x, a, b, c, d),
         28 => format!("do local {}=({}+{})..({}+{}) end", x, a, b, c, d),
-        _ => format!("do local {}={}; do local {}=not ({}<{}); {}={} and {} or {} end end", x, a, y, a, b, x, y, x, y),
+        29 => format!("do local {}={}; do local {}=not ({}<{}); {}={} and {} or {} end end", x, a, y, a, b, x, y, x, y),
+        30 => format!("do local {}=({}+{})//{} end", x, a, b, c),
+        31 => format!("do local {}=({}^2+{}^2)%{} end", x, a, b, c),
+        32 => format!("do local {}=({}<{})==({}>{}) end", x, a, b, c, d),
+        33 => format!("do local {}=not (({}~={}) and ({}=={})) end", x, a, b, c, d),
+        34 => format!("do local {}={{{},{},{}}}; {}[1]={}[2]; local {}={}[1] end", x, a, b, c, x, x, y, x),
+        35 => format!("do local {}={{[{}]={}}}; local {}={}[{}] end", x, a, b, y, x, a),
+        36 => format!("do local function {}(v) return (v+{})-{} end; local {}={}({}) end", x, b, b, y, x, a),
+        37 => format!("do local function {}(v,w) return (v*w)/w end; local {}={}({},{}) end", x, y, x, a, b),
+        38 => format!("do local {}={}; if {}>{} then {}={}-{} else {}={}+{} end end", x, a, x, b, x, x, b, x, x, b),
+        39 => format!("do local {}={}; do local {}={}; {}=({}+{})-{} end end", x, a, y, b, x, x, y, y),
+        40 => format!("do local {}=({}<{}) and ({}>={}) or ({}=={}) end", x, a, b, c, b, d, a),
+        41 => format!("do local {}={{{},{},{}}}; {}[1],{}[2]={}[2],{}[1] end", x, a, b, c, x, x, x, x),
+        42 => format!("do local {}={{}}; {}[{}]={}; {}[{}]=nil end", x, x, a, b, x, a),
+        43 => format!("do local {}={}..{}..{} end", x, rng.text(), rng.text(), rng.text()),
+        44 => format!("do local {}=#({}) end", x, rng.text()),
+        45 => format!("do local {}=({}<={}) and not ({}=={}) end", x, a, b, c, d),
+        46 => format!("do local {}={{[{}]={},[{}]={}}}; local {}={}[{}] end", x, a, b, c, d, y, x, c),
+        _ => format!("do local {}=(({}+{})*({}+{}))-(({}*{})+({}*{})+({}*{})+({}*{})) end", x, a, b, c, d, a, c, a, d, b, c, b, d),
     }
 }
 
