@@ -58,7 +58,7 @@ function getElement<T extends HTMLElement>(id: string): T {
 const sourceInput = getElement<HTMLTextAreaElement>("source");
 const outputInput = getElement<HTMLTextAreaElement>("output");
 const renameLocalsInput = getElement<HTMLInputElement>("renameLocals");
-const stringProtectionInput = getElement<HTMLInputElement>("stringProtection");
+const stringEncryptionInput = getElement<HTMLInputElement>("stringEncryption");
 const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation");
 const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
@@ -98,7 +98,7 @@ obfuscateButton.addEventListener("click", async () => {
 
     const result = obfuscateLuau(source, {
       renameLocals: renameLocalsInput.checked,
-      stringProtection: stringProtectionInput.checked,
+      stringEncryption: stringEncryptionInput.checked,
       numericObfuscation: numericObfuscationInput.checked,
       memeDecoys: memeDecoysInput.checked,
       junkBlocks,
@@ -119,11 +119,11 @@ obfuscateButton.addEventListener("click", async () => {
     status.textContent =
       "Verified by official Luau C++ parser · " +
       result.renamedBindings + " locals · " +
-      result.protectedStrings + " strings · " +
+      result.encryptedStrings + " encrypted strings · " +
       result.obfuscatedNumbers + " numbers · " +
       result.memeExpressions + " meme phrases · " +
       result.insertedJunkBlocks + " junk blocks · " +
-      result.virtualizedExpressions + " VM expressions · " +
+      result.virtualizedExpressions + " VM chunks · " +
       result.flattenedIfStatements + " CFG blocks · " +
       (result.antiTamperApplied ? "anti-tamper + debug checks enabled" : "anti-tamper + debug checks skipped") + " · " +
       (result.hookDetectionApplied ? "hook detection enabled." : "hook detection skipped.");
