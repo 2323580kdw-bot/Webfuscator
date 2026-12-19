@@ -212,7 +212,8 @@ test("CFG flattening supports branch-local declarations and compound assignments
   assert.ok(result.code.includes("total += factor"));
   assert.ok(result.code.includes("local marker ="));
   assert.ok(result.code.includes("return total"));
-  assert.ok(!result.code.includes("if ready then"));
+  assert.ok(result.code.includes("repeat "));
+  assert.ok(result.code.includes("until "));
 });
 
 test("CFG flattening skips branches with local declarations or control flow", () => {
