@@ -909,3 +909,12 @@ test("VM call opcode preserves multiple return values from a direct call", () =>
   assert.ok(result.code.includes("table.unpack or unpack"));
   assert.ok(result.code.includes("local first, second"));
 });
+
+
+test("shared parser rejects oversized UTF-8 Luau before transformation", () => {
+  const oversizedAscii = "x".repeat(2 * 1024 * 1024 + 1);
+  assert.throws(() => obfuscateLuau(oversizedAscii), /2 MiB parser limit/);
+
+  const oversizedUtf8 = "é".repeat(1_048_577);
+  assert.throws(() => obfuscateLuau(oversizedUtf8), /2 MiB parser limit/);
+});
