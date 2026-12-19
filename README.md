@@ -15,6 +15,7 @@ The user does not need Rust, C++, CMake, Emscripten, or wasm-pack installed loca
 
 ## Current transformations
 
+- **Returned function wrapper:** generated output is currently emitted as `return function(...)`, with the transformed source placed inside the returned vararg function. This is an intentionally small starter wrapper; the inner runtime/VM structure can evolve independently in later passes.
 - **Scope-aware local renaming:** renames declared locals, parameters, and loop variables using randomized identifier lengths (5–13 characters). Roblox globals and standard Luau library names are preserved.
 - **String encryption:** supported non-empty ASCII literals are converted to per-literal byte arrays using a seeded additive stream transform, then decoded at runtime through one randomized helper. The helper captures `string.char` and `table.concat` before user statements execute, so later local shadowing or reassignment does not replace its dependencies. This is obfuscation, not cryptographic protection: the decoder and key material are part of the generated client-side code.
 - **Numeric obfuscation:** safe integer literals are wrapped in varied reversible arithmetic expressions.
