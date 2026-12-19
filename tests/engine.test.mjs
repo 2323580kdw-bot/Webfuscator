@@ -806,3 +806,28 @@ test("wraps every generated chunk in a returned vararg function", () => {
   assert.ok(result.code.includes("return relay(1, 2, 3)"));
   assert.ok(result.code.endsWith("\nend"));
 });
+
+
+test("supports a custom WebfuscatorV2 wrapper start and end", () => {
+  const wrapperStart = "local WebfuscatorV2 = (function(...)\n";
+  const wrapperEnd = "end)\nreturn WebfuscatorV2";
+  const result = obfuscateLuau("return ...", {
+    seed: 8181,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    wrapperStart,
+    wrapperEnd
+  });
+
+  assert.ok(result.code.startsWith(wrapperStart));
+  assert.ok(result.code.endsWith(wrapperEnd));
+  assert.ok(result.code.includes("return ..."));
+  assert.throws(() => obfuscateLuau("print('x')", {
+    antiTamper: false,
+    wrapperStart
+  }), /must be supplied together/);
+});
