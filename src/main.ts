@@ -194,6 +194,7 @@ obfuscateButton.addEventListener("click", async () => {
       result.virtualizedExpressions + " VM chunks · " +
       result.flattenedIfStatements + " CFG blocks · " +
       (result.antiTamperApplied ? "runtime integrity guard enabled" : "runtime integrity guard skipped") + " · " +
+      (result.hookDetectionApplied ? "debug wrapper probes enabled" : "debug wrapper probes skipped") + " · " +
       (rustJunkBlocks !== undefined ? "Rust/WASM junk generator" : "TypeScript junk fallback") + " · " +
       rustSummary + ".";
   } catch (error) {
