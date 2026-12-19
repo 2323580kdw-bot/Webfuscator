@@ -6,11 +6,12 @@ A browser-based Luau source transformation project.
 
 - **Browser UI:** TypeScript bundled to JavaScript with esbuild.
 - **Official syntax validation:** Roblox's official Luau C++ parser, compiled to WebAssembly with Emscripten.
-- **Source transformations:** TypeScript passes handle scope-aware local renaming, supported strings/numbers, junk generation, and optional runtime checks.
+- **Source transformations:** TypeScript passes currently handle scope-aware local renaming, supported strings/numbers, randomized harmless junk, and optional runtime checks.
+- **Rust analysis core:** the experimental `rust-core/` crate uses `full_moon` with its Luau feature to parse source and report lightweight AST metrics and diagnostics. CI runs native Rust tests and checks the `wasm32-unknown-unknown` target. It is an analysis sidecar at this stage; it has not replaced the TypeScript transformation passes or the official Luau validator.
 - **Build:** GitHub Actions checks out a pinned Luau source revision, compiles the parser module, runs tests, and generates the static browser assets.
 - **Runtime:** Input and output are processed locally in the browser. The WASM bridge parses source only; it does not execute user scripts.
 
-The user does not need Rust, C++, CMake, or Emscripten installed locally. The hosted GitHub Actions runner builds the WebAssembly files and commits them under `public/`.
+The user does not need Rust, C++, CMake, or Emscripten installed locally. The hosted GitHub Actions runner builds the official Luau parser assets, tests the Rust analysis crate, and checks that the Rust crate compiles for WebAssembly. The generated browser assets are committed under `public/`.
 
 ## Current transformations
 
@@ -25,9 +26,11 @@ The user does not need Rust, C++, CMake, or Emscripten installed locally. The ho
 - **Experimental bytecode VM:** opt-in; translates supported constant arithmetic/boolean expressions and simple direct call statements with constant arguments into a stack-based bytecode stream. Opcode numbers are shuffled per output and runtime dispatch handlers are emitted in randomized order. The VM supports arithmetic, comparisons, string concatenation, unary minus, boolean negation, and a call opcode. Calls using methods, nested calls, local-variable arguments, closures, tables, loops, or general control flow remain ordinary Luau. This is an initial VM subset, not a full-script Luau VM.
 - **Unified runtime guard:** Anti-Tamper (including debug-environment probes) and Hook Detection are inserted as one shared block. No debugger, inspection tool, or runtime API is disabled or modified.
 
-## Parser validation
+## Parser and static analysis
 
 Before transformation and after code generation, the page validates source with the official Luau C++ parser compiled to WASM. Diagnostics include source line and column information. The WASM bridge does not expose or call the Luau VM.
+
+The Rust sidecar uses `full_moon`'s Luau feature for independent syntax analysis and basic AST metrics. Full Moon is lossless: its syntax tree is designed to preserve comments, whitespace, and source style when nodes are edited and printed. The current Rust crate reports parser diagnostics, input size, line count, and top-level statement count; it does not yet generate the obfuscated output. Keeping both parsers during migration makes parser compatibility measurable before the Rust AST becomes the main transformation backend.
 
 The transformation passes still use the current TypeScript parser for their source edits and scope analysis. Moving those passes onto the official Luau AST is the next architectural step; the official WASM parser is now available as the validation foundation.
 
@@ -46,5 +49,7 @@ Keep the Pages output directory set to `public`. The build workflow generates `a
 - `npm run typecheck`
 - `npm test`
 - `npm run build`
+- `cargo test --manifest-path rust-core/Cargo.toml`
+- `cargo check --manifest-path rust-core/Cargo.toml --target wasm32-unknown-unknown --release`
 
-The native parser integration tests are skipped when the generated WASM assets are absent. GitHub Actions builds them before running the full test suite.
+The native parser integration tests are skipped when the generated WASM assets are absent. GitHub Actions builds them before running the full test suite and also checks the Rust/WASM analysis sidecar.
