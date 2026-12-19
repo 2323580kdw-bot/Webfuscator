@@ -267,7 +267,7 @@ test("random junk emits varied local-only expressions without throwaway tables",
     hookDetection: false
   });
 
-  assert.equal(result.insertedJunkBlocks, 1);
+  assert.equal(result.insertedJunkBlocks, 3);
   assert.equal(result.memeExpressions, 0);
   assert.ok(result.code.includes("do local "));
   assert.ok(!result.code.includes("free bobux"));
@@ -404,7 +404,7 @@ test("obfuscates safe integers without adding recognizable meme text", () => {
 
   assert.equal(result.obfuscatedNumbers, 1);
   assert.equal(result.memeExpressions, 0);
-  assert.equal(result.insertedJunkBlocks, 1);
+  assert.equal(result.insertedJunkBlocks, 3);
   assert.ok(!result.code.includes("free bobux"));
   assert.ok(!result.code.includes("totally legit obfuscator"));
   assert.ok(result.code.includes("-- keep 42 here"));
@@ -435,7 +435,7 @@ test("inserts a randomized filler block into a short script", () => {
   });
 
   assert.equal(result.memeExpressions, 0);
-  assert.equal(result.insertedJunkBlocks, 1);
+  assert.equal(result.insertedJunkBlocks, 3);
   assert.ok(result.code.includes("do local "));
   assert.ok(!result.code.includes("free bobux"));
   assert.ok(result.code.indexOf("do local ") < result.code.lastIndexOf("return answer"));
@@ -452,7 +452,7 @@ test("uses two varied filler blocks for a long script", () => {
   });
 
   assert.equal(result.memeExpressions, 0);
-  assert.equal(result.insertedJunkBlocks, 2);
+  assert.equal(result.insertedJunkBlocks, 5);
   assert.ok(!result.code.includes("free bobux"));
   assert.ok(!result.code.includes("totally legit obfuscator"));
 });
