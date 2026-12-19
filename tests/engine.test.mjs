@@ -921,3 +921,47 @@ test("shared parser rejects oversized UTF-8 Luau before transformation", () => {
   const oversizedUtf8 = "é".repeat(1_048_577);
   assert.throws(() => obfuscateLuau(oversizedUtf8), /2 MiB parser limit/);
 });
+
+
+test("VM preserves Luau short-circuit values for and/or", () => {
+  const source = [
+    'local first = false and "skip"',
+    'local second = "left" or "right"',
+    'local third = nil or "fallback"',
+    'local fourth = true and "take"',
+    "return first, second, third, fourth"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 3838,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 4);
+  assert.ok(result.code.includes("JUMP_IF_FALSE_KEEP") === false);
+  assert.ok(!result.code.includes('"skip"'));
+  assert.ok(!result.code.includes('"fallback"'));
+});
+
+test("VM compiles colon method calls with the receiver as self", () => {
+  const result = obfuscateLuau('return ("abcdef"):sub(2, 4)', {
+    seed: 3839,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("Invalid VM opcode"));
+  assert.ok(!result.code.includes(":sub("));
+  assert.ok(result.code.includes("table.unpack or unpack"));
+});
