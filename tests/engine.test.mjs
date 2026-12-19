@@ -615,8 +615,12 @@ test("VM bytecode and dispatch layout vary with the output seed", () => {
   assert.ok(dispatchIds.length >= 25, "expected randomized VM dispatch identifiers");
   assert.ok(dispatchIds.every((value) => value > 255),
     "VM opcodes should use sparse 16-bit identifiers");
-  assert.ok(first.code.includes("local _msec=(function()"),
+  assert.ok(first.code.includes("local _wobf=(function()"),
     "VM helper should use the compact IIFE-style header");
+  assert.ok(!first.code.toLowerCase().includes("moonsec"),
+    "generated output must not carry another obfuscator's brand");
+  assert.ok(!first.code.includes("_msec"),
+    "generated output must use the WOBF identity");
 });
 
 test("uses Rust-generated junk blocks supplied by the browser WASM backend", () => {
