@@ -156,9 +156,9 @@ export function obfuscateLuau(
 
   // Match the immediate vararg wrapper shape used by compact WOBF output.
   // Original chunk arguments and return values pass through the IIFE.
-  const wrapperStart = options.wrapperStart ?? "return(function(...)\\n";
+  const wrapperStart = options.wrapperStart ?? "return(function(...)\n";
   const wrapperEnd = options.wrapperEnd ?? "end)(...)";
-  code = wrapperStart + code + (code.endsWith("\\n") ? "" : "\\n") + wrapperEnd;
+  code = wrapperStart + code + (code.endsWith("\n") ? "" : "\n") + wrapperEnd;
 
   if (stringEncryptionEnabled) {
     const stringResult = transformLiterals(
