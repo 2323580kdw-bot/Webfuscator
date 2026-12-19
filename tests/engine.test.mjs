@@ -138,6 +138,27 @@ test("encrypts supported ASCII string literals with a runtime decoder", () => {
   assert.ok(!result.code.includes("string.char(104,101,108,108,111)"));
 });
 
+test("encrypts empty and Unicode string literals as UTF-8 bytes", () => {
+  const source = 'local greeting = "こんにちは 🌙"; local empty = ""';
+  const result = obfuscateLuau(source, {
+    seed: 128,
+    renameLocals: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    stringEncryption: true
+  });
+
+  assert.equal(result.protectedStrings, 2);
+  assert.equal(result.encryptedStrings, 2);
+  assert.ok(result.code.includes("string.char,table.concat"));
+  assert.ok(!result.code.includes("こんにちは"));
+  assert.ok(!result.code.includes("🌙"));
+  assert.ok(!result.code.includes('= ""'));
+});
+
+
 test("protects strings safely inside print calls and Lua call-sugar syntax", () => {
   const source = [
     "local old_rawget = rawget",
