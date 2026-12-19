@@ -234,7 +234,8 @@ test("still inserts ordinary junk when meme decoys are disabled", () => {
     memeDecoys: false,
     stringProtection: false,
     numericObfuscation: false,
-    renameLocals: false
+    renameLocals: false,
+    antiTamper: false
   });
 
   assert.equal(result.insertedJunkBlocks, 2);
@@ -250,6 +251,7 @@ test("disabled transformations preserve the input byte-for-byte", () => {
     stringProtection: false,
     numericObfuscation: false,
     memeDecoys: false,
+    antiTamper: false,
     seed: 1
   });
 
