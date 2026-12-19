@@ -21,10 +21,6 @@ export interface RuntimeProtectionResult extends AntiTamperResult {
 
 export interface RuntimeProtectionOptions {
   antiTamper?: boolean;
-  /**
-   * @deprecated The previous debug-metadata heuristic was unreliable and has
-   * been removed. Kept only for source/API compatibility.
-   */
   hookDetection?: boolean;
 }
 
@@ -64,29 +60,42 @@ export function hasExecutableCode(source: string): boolean {
 }
 
 /**
- * Compact runtime sanity guard.
- *
- * The former debug.getinfo metadata heuristic was removed because ordinary
- * Lua closures can report what == "Lua", causing false positives. This guard
- * checks only that the runtime's basic tostring/pcall path behaves as expected.
- * VM bytecode integrity checks are handled separately by the VM transform.
+ * Detects executor-style debug inspection extensions. getfenv is validated
+ * separately because it is also part of the Luau environment in some hosts.
  */
 function buildRuntimeDiagnostics(nextName: () => string): string {
-  const [ok, value] = Array.from({ length: 2 }, () => nextName());
+  const [apiPresent, envOk, env] = Array.from({ length: 3 }, () => nextName());
+  const debugApis = [
+    "getinfo",
+    "gethook",
+    "getconstant",
+    "getconstants",
+    "getupvalue",
+    "getupvalues",
+    "getproto",
+    "getprotos",
+    "getstack",
+    "getregistry",
+    "getlocal",
+    "getlocals"
+  ];
+  const probes = debugApis
+    .map((name) => 'type(debug.' + name + ')=="function"')
+    .join(" or ");
+
   return (
-    "do local " + ok + "," + value + "=pcall(tostring,{}); " +
-    "if not " + ok + " or type(" + value + ')~="string" then ' +
+    "do local " + apiPresent + '=type(debug)=="table" and (' + probes + "); " +
+    "if " + apiPresent + ' then print("Nice try!"); return; end; ' +
+    "local " + envOk + "," + env + "=pcall(getfenv,0); " +
+    "if not " + envOk + " or type(" + env + ')~="table" then ' +
+    'error("VM: runtime integrity check failed",0); end; ' +
+    "local ok,value=pcall(tostring,{}); " +
+    'if not ok or type(value)~="string" then ' +
     'error("VM: runtime integrity check failed",0); end; end;'
   );
 }
 
-/**
- * Inserts the runtime guard before the first executable statement.
- * The engine applies it to the final wrapper, so it runs at chunk load.
- *
- * Legacy hookDetection options are accepted but intentionally do not emit
- * debug API probes. Their old metadata heuristic was unreliable.
- */
+/** Inserts runtime protection before the first executable statement. */
 export function injectRuntimeProtectionGuard(
   source: string,
   seed: number,
@@ -131,8 +140,8 @@ export function injectRuntimeProtectionGuard(
     code: source.slice(0, offset) + guard + "\n" + source.slice(offset),
     applied: true,
     antiTamperApplied: true,
-    hookDetectionApplied: false,
-    debugDetectionApplied: false
+    hookDetectionApplied: true,
+    debugDetectionApplied: true
   };
 }
 
@@ -141,10 +150,7 @@ export function injectAntiTamperGuard(source: string, seed: number): AntiTamperR
   return { code: result.code, applied: result.antiTamperApplied };
 }
 
-/**
- * @deprecated The former debug-metadata probe was removed due to false
- * positives. This compatibility export no longer inserts runtime code.
- */
-export function injectHookDetectionGuard(source: string, _seed: number): AntiTamperResult {
-  return { code: source, applied: false };
+export function injectHookDetectionGuard(source: string, seed: number): AntiTamperResult {
+  const result = injectRuntimeProtectionGuard(source, seed, { antiTamper: true });
+  return { code: result.code, applied: result.hookDetectionApplied };
 }
