@@ -16,11 +16,13 @@ export interface AntiTamperResult {
 export interface RuntimeProtectionResult extends AntiTamperResult {
   antiTamperApplied: boolean;
   hookDetectionApplied: boolean;
+  debugDetectionApplied: boolean;
 }
 
 export interface RuntimeProtectionOptions {
   antiTamper?: boolean;
   hookDetection?: boolean;
+  debugDetection?: boolean;
 }
 
 function makeRandom(seed: number): () => number {
@@ -68,8 +70,8 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 
 /**
  * Inserts one shared runtime guard. These checks are heuristics, not trusted
- * attestation. If a modified runtime removes an indicator from every
- * environment visible to the script, client code cannot prove it existed.
+ * attestation. Runtime API availability can vary by Luau environment, so
+ * debug checks are opt-in at the API level and independently configurable.
  * No debugger, inspection tool, or runtime API is disabled or modified.
  */
 export function injectRuntimeProtectionGuard(
@@ -79,13 +81,15 @@ export function injectRuntimeProtectionGuard(
 ): RuntimeProtectionResult {
   const antiTamperEnabled = options.antiTamper === true;
   const hookDetectionEnabled = options.hookDetection === true;
+  const debugDetectionEnabled = options.debugDetection === true;
 
-  if (!antiTamperEnabled && !hookDetectionEnabled) {
+  if (!antiTamperEnabled && !hookDetectionEnabled && !debugDetectionEnabled) {
     return {
       code: source,
       applied: false,
       antiTamperApplied: false,
-      hookDetectionApplied: false
+      hookDetectionApplied: false,
+      debugDetectionApplied: false
     };
   }
 
@@ -96,7 +100,8 @@ export function injectRuntimeProtectionGuard(
       code: source,
       applied: false,
       antiTamperApplied: false,
-      hookDetectionApplied: false
+      hookDetectionApplied: false,
+      debugDetectionApplied: false
     };
   }
 
@@ -114,16 +119,21 @@ export function injectRuntimeProtectionGuard(
     typeName, typeofName, pcallName, printName, gameName, workspaceName,
     taskName, stringName, tableName, mathName, getfenvName, globalName,
     hasIndicatorName, foundName, probeOkName, probeEnvName,
-    secondProbeOkName, secondProbeEnvName, coreOkName, coreValidName
-  ] = Array.from({ length: 20 }, () => nextName());
+    secondProbeOkName, secondProbeEnvName, coreOkName, coreValidName,
+    debugLibName, tostringName, debugDetectedName, debugTableName,
+    getHookName, hookOkName, hookValueName, getInfoName,
+    infoOkName, infoValueName, infoProbeName, tostringOkName,
+    tostringValueName
+  ] = Array.from({ length: 33 }, () => nextName());
 
   const parts: string[] = [
     "do local " +
     [
       typeName, typeofName, pcallName, printName, gameName, workspaceName,
-      taskName, stringName, tableName, mathName, getfenvName, globalName
+      taskName, stringName, tableName, mathName, getfenvName, globalName,
+      debugLibName, tostringName
     ].join(",") +
-    " = type,typeof,pcall,print,game,workspace,task,string,table,math,getfenv,_G; "
+    " = type,typeof,pcall,print,game,workspace,task,string,table,math,getfenv,_G,debug,tostring; "
   ];
 
   if (antiTamperEnabled) {
@@ -181,6 +191,38 @@ export function injectRuntimeProtectionGuard(
     );
   }
 
+  if (debugDetectionEnabled) {
+    const analysisApiChecks = [
+      "getconstant", "getprotos", "getconstants", "dump"
+    ]
+      .map((name) => typeName + "(" + debugTableName + "." + name + ') == "function"')
+      .join(" or ");
+
+    parts.push(
+      "local " + debugDetectedName + " = false; " +
+      "local " + debugTableName + " = " + debugLibName + "; " +
+      "if " + typeName + "(" + debugTableName + ') == "table" then ' +
+      "local " + getHookName + " = " + debugTableName + ".gethook; " +
+      "if " + typeName + "(" + getHookName + ') == "function" then ' +
+      "local " + hookOkName + "," + hookValueName + " = " + pcallName + "(" + getHookName + "); " +
+      "if " + hookOkName + " and " + hookValueName + " then " + debugDetectedName + " = true end; end; " +
+      "local " + getInfoName + " = " + debugTableName + ".getinfo; " +
+      "if " + typeName + "(" + getInfoName + ') == "function" then ' +
+      "local function " + infoProbeName + "() end; " +
+      "local " + infoOkName + "," + infoValueName + " = " +
+      pcallName + "(" + getInfoName + "," + infoProbeName + ',"s"); ' +
+      "if " + infoOkName + " and " + typeName + "(" + infoValueName + ') ~= "table" then ' +
+      debugDetectedName + " = true end; end; " +
+      "if " + analysisApiChecks + " then " + debugDetectedName + " = true end; end; " +
+      "local " + tostringOkName + "," + tostringValueName + " = " +
+      pcallName + "(" + tostringName + ",{}); " +
+      "if not " + tostringOkName + " or " + typeName + "(" + tostringValueName +
+      ') ~= "string" then ' + debugDetectedName + " = true end; " +
+      "if " + debugDetectedName + " then " + pcallName + "(" + printName +
+      ',"Nice try."); return end; '
+    );
+  }
+
   parts.push("end;");
   const guard = parts.join("");
 
@@ -188,7 +230,8 @@ export function injectRuntimeProtectionGuard(
     code: source.slice(0, insertionOffset) + guard + source.slice(insertionOffset),
     applied: true,
     antiTamperApplied: antiTamperEnabled,
-    hookDetectionApplied: hookDetectionEnabled
+    hookDetectionApplied: hookDetectionEnabled,
+    debugDetectionApplied: debugDetectionEnabled
   };
 }
 
@@ -196,7 +239,8 @@ export function injectRuntimeProtectionGuard(
 export function injectAntiTamperGuard(source: string, seed: number): AntiTamperResult {
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: true,
-    hookDetection: false
+    hookDetection: false,
+    debugDetection: false
   });
   return { code: result.code, applied: result.antiTamperApplied };
 }
@@ -204,7 +248,8 @@ export function injectAntiTamperGuard(source: string, seed: number): AntiTamperR
 export function injectHookDetectionGuard(source: string, seed: number): AntiTamperResult {
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: false,
-    hookDetection: true
+    hookDetection: true,
+    debugDetection: false
   });
   return { code: result.code, applied: result.hookDetectionApplied };
 }
