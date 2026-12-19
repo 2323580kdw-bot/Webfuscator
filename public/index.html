@@ -69,8 +69,8 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
         <label class="toggle"><input type="checkbox" id="renameLocals" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>String Protection</strong><p>Converts supported ASCII strings to character calls.</p></div>
-        <label class="toggle"><input type="checkbox" id="stringProtection" checked><span>Enabled</span></label>
+        <div class="setting-info"><strong>String Encryption</strong><p>Encrypts supported ASCII strings and decodes them through a randomized runtime helper.</p></div>
+        <label class="toggle"><input type="checkbox" id="stringEncryption" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
         <div class="setting-info"><strong>Numeric Obfuscation</strong><p>Transforms safe integers with varied arithmetic (independent from meme text).</p></div>
@@ -93,8 +93,8 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
         <label class="toggle"><input type="checkbox" id="hookDetection" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>VM Virtualization (Experimental)</strong><p>Compiles supported pure numeric and boolean expressions into bytecode. Not a full-script VM.</p></div>
-        <label class="toggle"><input type="checkbox" id="vmVirtualization"><span>Enabled</span></label>
+        <div class="setting-info"><strong>Bytecode VM (Experimental)</strong><p>Virtualizes supported constant expressions and simple direct-call arguments. It is not a full Luau VM.</p></div>
+        <label class="toggle"><input type="checkbox" id="vmVirtualization" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
         <div class="setting-info"><strong>CFG Flattening (Experimental)</strong><p>Flattens simple top-level if branches that contain call statements only.</p></div>
