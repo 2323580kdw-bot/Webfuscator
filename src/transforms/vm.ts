@@ -63,7 +63,8 @@ const OPCODE = {
   GREATER_OR_EQUAL: 14,
   NEGATE: 15,
   NOT: 16,
-  CALL: 17
+  CALL: 17,
+  CONCAT: 18
 } as const;
 
 function makeRandom(seed: number): () => number {
@@ -140,7 +141,7 @@ function inspectExpression(expression: Expression): ExpressionInfo {
 
     case "BinaryExpression": {
       const supportedOperators = new Set([
-        "+", "-", "*", "/", "//", "%", "^",
+        "+", "-", "*", "/", "//", "%", "^", "..",
         "==", "~=", "<", "<=", ">", ">="
       ]);
       if (!supportedOperators.has(expression.operator)) {
@@ -259,7 +260,7 @@ function compileExpression(
       const opcodeByOperator: Record<string, number> = {
         "+": OPCODE.ADD, "-": OPCODE.SUBTRACT, "*": OPCODE.MULTIPLY,
         "/": OPCODE.DIVIDE, "//": OPCODE.FLOOR_DIVIDE, "%": OPCODE.MODULO,
-        "^": OPCODE.POWER, "==": OPCODE.EQUAL, "~=": OPCODE.NOT_EQUAL,
+        "^": OPCODE.POWER, "..": OPCODE.CONCAT, "==": OPCODE.EQUAL, "~=": OPCODE.NOT_EQUAL,
         "<": OPCODE.LESS_THAN, "<=": OPCODE.LESS_OR_EQUAL,
         ">": OPCODE.GREATER_THAN, ">=": OPCODE.GREATER_OR_EQUAL
       };
@@ -298,8 +299,8 @@ function makeVmHelper(
     [OPCODE.POWER, "^"], [OPCODE.EQUAL, "=="], [OPCODE.NOT_EQUAL, "~="],
     [OPCODE.LESS_THAN, "<"], [OPCODE.LESS_OR_EQUAL, "<="],
     [OPCODE.GREATER_THAN, ">"], [OPCODE.GREATER_OR_EQUAL, ">="],
-    [OPCODE.CONCAT ?? 0, ".."]
-  ].filter(([opcode]) => opcode !== 0);
+    [OPCODE.CONCAT, ".."]
+  ];
 
   const branches = binaryOperations.map(([opcode, operator]) =>
     "elseif " + opcodeName + "==" + opcode + " then local " +
