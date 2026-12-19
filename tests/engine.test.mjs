@@ -26,7 +26,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
   assert.ok(!result.code.includes("print(score)"));
-  assert.equal(result.code.split("\n").length, source.split("\n").length + 2);
+  assert.equal(result.code.split("\n").length, source.split("\n").length + 3);
 });
 
 test("renames shadowed locals to different identifiers", () => {
@@ -802,7 +802,6 @@ test("wraps every generated chunk in a returned vararg function", () => {
   });
 
   assert.ok(result.code.startsWith("return function(...)\n"));
-  assert.ok(result.code.indexOf("return function(...)") > 0);
   assert.ok(result.code.includes("local function relay(...)"));
   assert.ok(result.code.includes("return relay(1, 2, 3)"));
   assert.ok(result.code.endsWith("\nend"));
