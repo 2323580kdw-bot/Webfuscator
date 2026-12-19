@@ -1,4 +1,5 @@
 import { obfuscateLuau } from "./engine";
+import { calculateJunkBlockCount } from "./transforms/junk";
 
 type RustAnalysisReport = {
   ok: boolean;
@@ -12,6 +13,7 @@ type RustAnalysisReport = {
 type RustAnalyzerModule = {
   default: () => Promise<unknown>;
   analyze_luau_json(source: string): string;
+  generate_junk_json(seed: number, count: number): string;
 };
 
 let rustAnalyzerPromise: Promise<RustAnalyzerModule> | null = null;
@@ -140,12 +142,36 @@ obfuscateButton.addEventListener("click", async () => {
     }
 
     const rustSummary = await analyzeWithRust(source);
+    const seedBuffer = new Uint32Array(1);
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      crypto.getRandomValues(seedBuffer);
+    } else {
+      seedBuffer[0] = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    }
+    const seed = seedBuffer[0] >>> 0;
+    const junkCount = calculateJunkBlockCount(source, junkBlocks, randomJunkInput.checked);
+    let rustJunkBlocks: string[] | undefined;
+    try {
+      const analyzer = await getRustAnalyzer();
+      const generated = JSON.parse(analyzer.generate_junk_json(seed ^ 0x3c6ef372, junkCount)) as unknown;
+      if (!Array.isArray(generated) || generated.length !== junkCount ||
+          !generated.every(block => typeof block === "string")) {
+        throw new Error("Rust junk generator returned an invalid payload.");
+      }
+      rustJunkBlocks = generated as string[];
+    } catch {
+      // Keep the TypeScript fallback for development/offline builds, but report it.
+      rustJunkBlocks = undefined;
+    }
+
     const result = obfuscateLuau(source, {
       renameLocals: renameLocalsInput.checked,
       stringEncryption: stringEncryptionInput.checked,
       numericObfuscation: numericObfuscationInput.checked,
       randomJunk: randomJunkInput.checked,
       junkBlocks,
+      rustJunkBlocks,
+      seed,
       antiTamper: antiTamperInput.checked,
       vmVirtualization: vmVirtualizationInput.checked,
       cfgFlattening: cfgFlatteningInput.checked
@@ -167,7 +193,8 @@ obfuscateButton.addEventListener("click", async () => {
       result.insertedJunkBlocks + " randomized junk blocks · " +
       result.virtualizedExpressions + " VM chunks · " +
       result.flattenedIfStatements + " CFG blocks · " +
-      (result.antiTamperApplied ? "runtime compatibility checks enabled" : "runtime compatibility checks skipped") + " · " +
+      (result.antiTamperApplied ? "runtime integrity guard enabled" : "runtime integrity guard skipped") + " · " +
+      (rustJunkBlocks !== undefined ? "Rust/WASM junk generator" : "TypeScript junk fallback") + " · " +
       rustSummary + ".";
   } catch (error) {
     outputInput.value = "";
