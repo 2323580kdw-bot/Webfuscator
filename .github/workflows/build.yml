@@ -65,6 +65,15 @@ jobs:
       - name: Check Rust WebAssembly target
         run: cargo check --manifest-path rust-core/Cargo.toml --target wasm32-unknown-unknown --release
 
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+
+      - name: Build Rust analyzer to WebAssembly
+        run: |
+          wasm-pack build rust-core --target web --release --out-dir ../public/rust-core --out-name webfuscator_core
+          test -s public/rust-core/webfuscator_core.js
+          test -s public/rust-core/webfuscator_core_bg.wasm
+
       - name: Build official Luau parser to WebAssembly
         run: |
           emcmake cmake -S native -B .tmp/luau-wasm -DCMAKE_BUILD_TYPE=Release
@@ -88,10 +97,12 @@ jobs:
           test -s public/app.js
           test -s public/luau_core.js
           test -s public/luau_core.wasm
+          test -s public/rust-core/webfuscator_core.js
+          test -s public/rust-core/webfuscator_core_bg.wasm
 
       - name: Commit generated files
         if: github.event_name == 'push'
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "Build Webfuscator browser and Luau WASM assets"
-          file_pattern: public/app.js public/luau_core.js public/luau_core.wasm
+          file_pattern: public/app.js public/luau_core.js public/luau_core.wasm public/rust-core/**
