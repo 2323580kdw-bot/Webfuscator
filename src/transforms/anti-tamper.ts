@@ -79,9 +79,7 @@ export function injectRuntimeProtectionGuard(
   options: RuntimeProtectionOptions = {}
 ): RuntimeProtectionResult {
   const antiTamperEnabled = options.antiTamper === true;
-  const hookDetectionEnabled = options.hookDetection === true;
-
-  if (!antiTamperEnabled && !hookDetectionEnabled) {
+  if (!antiTamperEnabled) {
     return {
       code: source,
       applied: false,
@@ -115,22 +113,16 @@ export function injectRuntimeProtectionGuard(
 
   const [
     typeName, typeofName, pcallName, printName, gameName, workspaceName,
-    taskName, stringName, tableName, mathName, getfenvName, globalName,
-    hasIndicatorName, foundName, probeOkName, probeEnvName,
-    secondProbeOkName, secondProbeEnvName, coreOkName, coreValidName,
-    debugLibName, tostringName, debugDetectedName, debugTableName,
-    getHookName, hookOkName, hookValueName, getInfoName,
-    infoOkName, infoValueName, infoProbeName, tostringOkName,
-    tostringValueName
-  ] = Array.from({ length: 33 }, () => nextName());
+    taskName, stringName, tableName, mathName, coreOkName, coreValidName
+  ] = Array.from({ length: 12 }, () => nextName());
 
   const capturedNames = [
     typeName, typeofName, pcallName, printName, gameName, workspaceName,
-    taskName, stringName, tableName, mathName, getfenvName, globalName
+    taskName, stringName, tableName, mathName
   ];
   const capturedValues = [
     "type", "typeof", "pcall", "print", "game", "workspace",
-    "task", "string", "table", "math", "getfenv", "_G"
+    "task", "string", "table", "math"
   ];
 
   const parts: string[] = [
