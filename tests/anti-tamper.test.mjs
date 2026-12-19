@@ -10,23 +10,41 @@ const minimalOptions = {
   randomJunk: false
 };
 
-test("Anti-Tamper validates required Roblox runtime APIs without probing debug APIs", () => {
-  const result = obfuscateLuau("--!strict\nprint('hello')", minimalOptions);
+test("Anti-Tamper records optional debug API capabilities without blocking", () => {
+  const source = "--!strict\nprint('hello')";
+  const result = obfuscateLuau(source, minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
-  assert.equal(result.debugDetectionApplied, false);
+  assert.equal(result.debugDetectionApplied, true);
   assert.equal(result.hookDetectionApplied, false);
   assert.ok(result.code.startsWith("--!strict\n"));
-  assert.ok(result.code.includes('GetService("RunService")'));
-  assert.ok(result.code.includes("typeof"));
-  assert.ok(!result.code.includes(".gethook"));
-  assert.ok(!result.code.includes(".getinfo"));
-  assert.ok(!result.code.includes(".getconstant"));
-  assert.ok(!result.code.includes(".getprotos"));
-  assert.ok(!result.code.includes(".getconstants"));
+
+  for (const api of [
+    ".gethook", ".getinfo", ".getconstant",
+    ".getprotos", ".getconstants", ".dump"
+  ]) {
+    assert.ok(result.code.includes(api), "missing optional API diagnostic: " + api);
+  }
+
+  assert.ok(result.code.includes("tostring"));
+  assert.ok(result.code.includes("pcall"));
+  assert.ok(!result.code.includes("Nice try."));
+  assert.ok(!result.code.includes('GetService("RunService")'));
   assert.ok(!result.code.includes("getgenv"));
   assert.ok(!result.code.includes("hookfunction"));
+  assert.ok(!/\.gethook\s*\(/.test(result.code));
   assert.ok(result.code.indexOf("do local ") > result.code.indexOf("--!strict"));
+  assert.ok(result.code.length - source.length < 900, "runtime diagnostic grew unexpectedly");
+});
+
+test("missing optional executor APIs are never a standalone rejection condition", () => {
+  const result = obfuscateLuau("print('executor-compatible')", minimalOptions);
+
+  assert.equal(result.antiTamperApplied, true);
+  assert.equal(result.debugDetectionApplied, true);
+  assert.ok(!result.code.includes("return end"));
+  assert.ok(!result.code.includes("error("));
+  assert.ok(!result.code.includes("Nice try."));
 });
 
 test("Anti-Tamper can be disabled without changing otherwise untouched source", () => {
