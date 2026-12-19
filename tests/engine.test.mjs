@@ -486,6 +486,68 @@ test("generates randomized local-name lengths", () => {
   assert.ok(new Set(names.map(name => name.length)).size > 1);
 });
 
+test("Anti-Tamper adds a dual checksum guard to generated VM bytecode", () => {
+  const result = obfuscateLuau('print("integrity")', {
+    seed: 4141,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: true,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("VM bytecode integrity check failed"));
+  assert.ok(result.code.includes("%65521"));
+  assert.ok(result.code.includes("%65519"));
+});
+
+test("VM bytecode checksum can be disabled with Anti-Tamper", () => {
+  const result = obfuscateLuau('print("integrity")', {
+    seed: 4142,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(!result.code.includes("VM bytecode integrity check failed"));
+});
+
+test("CFG flattening accepts safe assignments and randomizes branch dispatch", () => {
+  const source = [
+    "local total = 0",
+    "if ready then",
+    "  total = 10",
+    "else",
+    "  total = 20",
+    "end",
+    "return total"
+  ].join("\n");
+  const options = {
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    cfgFlattening: true
+  };
+
+  const first = obfuscateLuau(source, { ...options, seed: 501 });
+  const second = obfuscateLuau(source, { ...options, seed: 502 });
+
+  assert.equal(first.flattenedIfStatements, 1);
+  assert.equal(second.flattenedIfStatements, 1);
+  assert.ok(first.code.includes("total=10"));
+  assert.ok(first.code.includes("total=20"));
+  assert.ok(first.code.includes("return total"));
+  assert.notEqual(first.code, second.code);
+});
+
 test("VM bytecode and dispatch layout vary with the output seed", () => {
   const source = 'print("seeded vm")';
   const options = {
