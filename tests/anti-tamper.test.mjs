@@ -40,7 +40,7 @@ test("Anti-Tamper records optional debug API capabilities without blocking", () 
   assert.ok(!result.code.includes("hookfunction"));
   assert.ok(!/\.gethook\s*\(/.test(result.code));
   assert.ok(result.code.indexOf("do pcall(") > result.code.indexOf("--!strict"));
-  assert.ok(result.code.length - source.length < 900, "runtime diagnostic grew unexpectedly");
+  assert.ok(result.code.length - wrapped(source).length < 900, "runtime diagnostic grew unexpectedly");
 });
 
 test("getfenv falls back to _G and optional API absence is not a standalone rejection", () => {
