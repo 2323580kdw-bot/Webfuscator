@@ -85,16 +85,12 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
         <input type="number" id="junkBlocks" value="1" min="0" max="50" aria-label="Junk block count">
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Anti-Tamper</strong><p>Checks core Roblox runtime APIs and RunService before the script starts.</p></div>
+        <div class="setting-info"><strong>Anti-Tamper</strong><p>Checks core Roblox APIs, debug hook/API behavior, analysis-only debug functions, and table string conversion.</p></div>
         <label class="toggle"><input type="checkbox" id="antiTamper" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
         <div class="setting-info"><strong>Hook Detection</strong><p>Checks common executor API indicators across visible environments.</p></div>
         <label class="toggle"><input type="checkbox" id="hookDetection" checked><span>Enabled</span></label>
-      </div>
-      <div class="setting-row">
-        <div class="setting-info"><strong>Debug Environment Detection</strong><p>Checks active debug hooks, debug API behavior, analysis-only debug functions, and tostring table output. Runtime differences may cause false positives.</p></div>
-        <label class="toggle"><input type="checkbox" id="debugDetection"><span>Enabled</span></label>
       </div>
       <div class="setting-row">
         <div class="setting-info"><strong>VM Virtualization (Experimental)</strong><p>Compiles supported pure numeric and boolean expressions into bytecode. Not a full-script VM.</p></div>
