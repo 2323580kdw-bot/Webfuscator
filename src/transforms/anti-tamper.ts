@@ -189,12 +189,12 @@ export function injectHookDetectionGuard(
 
   const random = makeRandom((seed ^ 0x63d83595) >>> 0);
   const nextName = createUniqueNameGenerator(random, usedNames);
-  const [typeName, pcallName, printName, rawgetName, envName, okName, detectedName] =
-    Array.from({ length: 7 }, () => nextName());
+  const [typeName, pcallName, printName, envName, okName, detectedName] =
+    Array.from({ length: 6 }, () => nextName());
 
-  // Look up common injected API names in the global environment instead of
-  // emitting unresolved identifiers, which would trigger strict Luau analysis.
-  // This is a heuristic for modified environments, not proof of a function hook.
+  // Read the global table directly instead of calling rawget. This avoids
+  // invoking a user-installed rawget wrapper just because this detector runs.
+  // It remains a heuristic for modified environments, not proof of a function hook.
   const indicators = [
     "getgenv",
     "hookfunction",
@@ -205,13 +205,13 @@ export function injectHookDetectionGuard(
   ];
 
   const probe = indicators
-    .map((name) => `${rawgetName}(${envName},${JSON.stringify(name)}) ~= nil`)
+    .map((name) => `${envName}[${JSON.stringify(name)}] ~= nil`)
     .join(" or ");
 
   const guard =
     "do local " +
-    [typeName, pcallName, printName, rawgetName, envName].join(",") +
-    " = type,pcall,print,rawget,_G; local " +
+    [typeName, pcallName, printName, envName].join(",") +
+    " = type,pcall,print,_G; local " +
     okName +
     "," +
     detectedName +
