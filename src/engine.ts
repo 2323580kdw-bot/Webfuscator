@@ -17,7 +17,7 @@ export interface ObfuscationOptions {
   memeDecoys?: boolean;
   junkBlocks?: number;
   antiTamper?: boolean;
-  /** @deprecated Executor API presence is not a tampering signal; retained for API compatibility. */
+  /** @deprecated Kept for API compatibility; optional API presence is diagnostic-only. */
   hookDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
@@ -79,7 +79,7 @@ export function obfuscateLuau(
 
   // Numeric literal rewriting runs before the VM so bytecode operands remain
   // exact. String literals are encrypted after code generation, including
-  // constants embedded in the generated VM and runtime guard.
+  // constants embedded in the generated VM and runtime diagnostics.
   const literals = transformLiterals(code, program, seed, {
     strings: false,
     numbers: options.numericObfuscation !== false
@@ -96,8 +96,6 @@ export function obfuscateLuau(
     program = parse(code, { syntax: "luau" });
   }
 
-  // Meme phrases are emitted only as part of junk, even when the requested
-  // filler count is zero. Short scripts receive one phrase; long scripts two.
   if (options.cfgFlattening === true) {
     const cfg = flattenSimpleIfStatements(code, program, seed);
     code = cfg.code;
@@ -128,17 +126,18 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Runtime compatibility checks are environment-only; VM bytecode integrity
-  // is checked inside the generated helper when Anti-Tamper is enabled.
+  // Runtime API probes are fail-open diagnostics only. They never reject a
+  // runtime because an optional executor API is absent or present. VM bytecode
+  // integrity remains a separate check inside the generated VM helper.
   if (antiTamperEnabled) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
       antiTamper: true,
-      hookDetection: false,
+      hookDetection: false
     });
     code = guarded.code;
     antiTamperApplied = guarded.antiTamperApplied;
-    hookDetectionApplied = false;
-    debugDetectionApplied = false;
+    hookDetectionApplied = guarded.hookDetectionApplied;
+    debugDetectionApplied = guarded.debugDetectionApplied;
   }
 
   const stringEncryptionEnabled =
