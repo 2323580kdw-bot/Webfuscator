@@ -68,10 +68,10 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 }
 
 /**
- * Inserts one shared runtime guard. These checks are heuristics, not trusted
- * attestation. Debug API checks are grouped with Anti-Tamper because their
- * availability varies by Luau environment. No debugger, inspection tool, or
- * runtime API is disabled or modified.
+ * Inserts a small Roblox runtime-compatibility guard. Executor-provided APIs
+ * are not treated as tampering signals. Debugger, hook, and inspection APIs
+ * are not queried, blocked, or modified. This is a compatibility check, not
+ * cryptographic attestation. VM bytecode integrity is checked by the VM helper.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
@@ -133,11 +133,6 @@ export function injectRuntimeProtectionGuard(
     "task", "string", "table", "math", "getfenv", "_G"
   ];
 
-  if (antiTamperEnabled) {
-    capturedNames.push(debugLibName, tostringName);
-    capturedValues.push("debug", "tostring");
-  }
-
   const parts: string[] = [
     "do local " + capturedNames.join(",") + " = " + capturedValues.join(",") + "; "
   ];
@@ -169,66 +164,6 @@ export function injectRuntimeProtectionGuard(
     );
   }
 
-  if (hookDetectionEnabled) {
-    const indicators = [
-      "getgenv", "hookfunction", "hookmetamethod",
-      "getrawmetatable", "newcclosure", "checkcaller"
-    ];
-    const probe = indicators
-      .map((name) => probeEnvName + "[" + JSON.stringify(name) + "] ~= nil")
-      .join(" or ");
-
-    parts.push(
-      "local function " + hasIndicatorName + "(" + probeEnvName + ") " +
-      "if " + typeName + "(" + probeEnvName + ') ~= "table" then return false end; ' +
-      "return " + probe + " end; " +
-      "local " + foundName + " = " + hasIndicatorName + "(" + globalName + "); " +
-      "if " + typeName + "(" + getfenvName + ') == "function" then ' +
-      "local " + probeOkName + "," + probeEnvName + " = " +
-      pcallName + "(" + getfenvName + ",0); " +
-      "if " + probeOkName + " and " + hasIndicatorName + "(" + probeEnvName + ") then " +
-      foundName + " = true end; " +
-      "local " + secondProbeOkName + "," + secondProbeEnvName + " = " +
-      pcallName + "(" + getfenvName + ",1); " +
-      "if " + secondProbeOkName + " and " + hasIndicatorName + "(" + secondProbeEnvName + ") then " +
-      foundName + " = true end; end; " +
-      "if " + foundName + " then " + pcallName + "(" + printName +
-      ',"Nice try."); return end; '
-    );
-  }
-
-  if (antiTamperEnabled) {
-    const analysisApiChecks = [
-      "getconstant", "getprotos", "getconstants", "dump"
-    ]
-      .map((name) => typeName + "(" + debugTableName + "." + name + ') == "function"')
-      .join(" or ");
-
-    parts.push(
-      "local " + debugDetectedName + " = false; " +
-      "local " + debugTableName + " = " + debugLibName + "; " +
-      "if " + typeName + "(" + debugTableName + ') == "table" then ' +
-      "local " + getHookName + " = " + debugTableName + ".gethook; " +
-      "if " + typeName + "(" + getHookName + ') == "function" then ' +
-      "local " + hookOkName + "," + hookValueName + " = " + pcallName + "(" + getHookName + "); " +
-      "if " + hookOkName + " and " + hookValueName + " then " + debugDetectedName + " = true end; end; " +
-      "local " + getInfoName + " = " + debugTableName + ".getinfo; " +
-      "if " + typeName + "(" + getInfoName + ') == "function" then ' +
-      "local function " + infoProbeName + "() end; " +
-      "local " + infoOkName + "," + infoValueName + " = " +
-      pcallName + "(" + getInfoName + "," + infoProbeName + ',"s"); ' +
-      "if " + infoOkName + " and " + typeName + "(" + infoValueName + ') ~= "table" then ' +
-      debugDetectedName + " = true end; end; " +
-      "if " + analysisApiChecks + " then " + debugDetectedName + " = true end; end; " +
-      "local " + tostringOkName + "," + tostringValueName + " = " +
-      pcallName + "(" + tostringName + ",{}); " +
-      "if not " + tostringOkName + " or " + typeName + "(" + tostringValueName +
-      ') ~= "string" then ' + debugDetectedName + " = true end; " +
-      "if " + debugDetectedName + " then " + pcallName + "(" + printName +
-      ',"Nice try."); return end; '
-    );
-  }
-
   parts.push("end;");
   const guard = parts.join("");
 
@@ -236,8 +171,8 @@ export function injectRuntimeProtectionGuard(
     code: source.slice(0, insertionOffset) + guard + source.slice(insertionOffset),
     applied: true,
     antiTamperApplied: antiTamperEnabled,
-    hookDetectionApplied: hookDetectionEnabled,
-    debugDetectionApplied: antiTamperEnabled
+    hookDetectionApplied: false,
+    debugDetectionApplied: false
   };
 }
 
