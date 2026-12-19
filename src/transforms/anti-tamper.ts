@@ -78,30 +78,27 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
  */
 function buildRuntimeDiagnostics(nextName: () => string): string {
   const [
-    typeName, pcallName, tostringName, debugName, snapshotName, maskName,
-    outerOkName, outerValueName, tostringOkName, tostringValueName
-  ] = Array.from({ length: 10 }, () => nextName());
+    outerOkName, snapshotName, maskName, tostringOkName, tostringValueName
+  ] = Array.from({ length: 5 }, () => nextName());
 
   const apiNames = [
     "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
   ];
 
   const apiChecks = apiNames.map((api, index) =>
-    "if " + typeName + "(" + debugName + "." + api + ') == "function" then ' +
+    'if type(debug.' + api + ') == "function" then ' +
     maskName + "=" + maskName + "+" + (1 << index) + "; end; "
   ).join("");
 
   return (
-    "do local " + typeName + "," + pcallName + "," + tostringName + "," + debugName +
-    "=type,pcall,tostring,debug; local " + snapshotName + "=0; " +
-    "if " + typeName + "(" + pcallName + ') == "function" then local ' +
-    outerOkName + "," + outerValueName + "=" + pcallName + "(function() local " +
-    maskName + "=0; if " + typeName + "(" + debugName + ') == "table" then ' +
-    apiChecks + "end; local " + tostringOkName + "," + tostringValueName + "=" +
-    pcallName + "(" + tostringName + ",{}); if not " + tostringOkName +
-    " or " + typeName + "(" + tostringValueName + ') ~= "string" then ' +
-    maskName + "=" + maskName + "+128; end; return " + maskName + " end); if " +
-    outerOkName + " then " + snapshotName + "=" + outerValueName + " end end end;"
+    "do local " + outerOkName + "," + snapshotName +
+    "=pcall(function() local " + maskName + "=0; " +
+    'if type(debug) == "table" then ' + apiChecks + "end; " +
+    "local " + tostringOkName + "," + tostringValueName +
+    "=pcall(tostring,{}); if not " + tostringOkName +
+    ' or type(' + tostringValueName + ') ~= "string" then ' +
+    maskName + "=" + maskName + "+128; end; return " +
+    maskName + " end); end;"
   );
 }
 
@@ -173,5 +170,5 @@ export function injectHookDetectionGuard(source: string, seed: number): AntiTamp
     antiTamper: false,
     hookDetection: true
   });
-  return { code: result.code, applied: result.hookDetectionApplied };
+  return { code: source, applied: false };
 }
