@@ -137,6 +137,46 @@ function makeIntegerExpression(raw: string, random: () => number): string {
   return "(((" + raw + "-" + offsetA + ")-" + offsetB + ")+" + offsetB + "+" + offsetA + ")";
 }
 
+const MAX_ENCRYPTED_STRING_BYTES = 16 * 1024;
+
+/** Encode JavaScript strings as UTF-8 bytes for Luau string.char decoding. */
+function encodeUtf8(value: string): number[] {
+  const bytes: number[] = [];
+
+  for (let index = 0; index < value.length; index += 1) {
+    let point = value.codePointAt(index);
+    if (point === undefined) continue;
+
+    if (point > 0xffff) {
+      index += 1;
+    } else if (point >= 0xd800 && point <= 0xdfff) {
+      // Match TextEncoder behavior for an unpaired UTF-16 surrogate.
+      point = 0xfffd;
+    }
+
+    if (point <= 0x7f) {
+      bytes.push(point);
+    } else if (point <= 0x7ff) {
+      bytes.push(0xc0 | (point >> 6), 0x80 | (point & 0x3f));
+    } else if (point <= 0xffff) {
+      bytes.push(
+        0xe0 | (point >> 12),
+        0x80 | ((point >> 6) & 0x3f),
+        0x80 | (point & 0x3f)
+      );
+    } else {
+      bytes.push(
+        0xf0 | (point >> 18),
+        0x80 | ((point >> 12) & 0x3f),
+        0x80 | ((point >> 6) & 0x3f),
+        0x80 | (point & 0x3f)
+      );
+    }
+  }
+
+  return bytes;
+}
+
 function makeStringDecoder(seed: number, usedNames: Set<string>): {
   name: string;
   code: string;
@@ -199,31 +239,31 @@ export function transformLiterals(
     if (
       options.strings !== false &&
       literal.type === "StringLiteral" &&
-      typeof literal.value === "string" &&
-      literal.value.length > 0 &&
-      literal.value.length <= 4096 &&
-      [...literal.value].every((character) => character.charCodeAt(0) <= 127)
+      typeof literal.value === "string"
     ) {
-      if (!decoder) {
-        decoder = makeStringDecoder((seed ^ 0xa5c39e17) >>> 0, usedNames);
-        for (const token of tokenize(decoder.code)) {
-          if (token.type === "Identifier") usedNames.add(token.value);
+      const bytes = encodeUtf8(literal.value);
+      if (bytes.length <= MAX_ENCRYPTED_STRING_BYTES) {
+        if (!decoder) {
+          decoder = makeStringDecoder((seed ^ 0xa5c39e17) >>> 0, usedNames);
+          for (const token of tokenize(decoder.code)) {
+            if (token.type === "Identifier") usedNames.add(token.value);
+          }
         }
+
+        const key = 1 + (random() % 255);
+        const step = 1 + (random() % 251);
+        const encrypted = bytes.map((byte, index) =>
+          (byte + key + ((index + 1) * step)) % 256
+        );
+        const replacement =
+          "(" + decoder.name + "({" + encrypted.join(",") + "}," +
+          key + "," + step + "))";
+
+        edits.push({ start, end: start + raw.length, replacement });
+        protectedStrings += 1;
+        encryptedStrings += 1;
+        continue;
       }
-
-      const key = 1 + (random() % 255);
-      const step = 1 + (random() % 251);
-      const encrypted = Array.from(literal.value, (character, index) =>
-        (character.charCodeAt(0) + key + ((index + 1) * step)) % 256
-      );
-      const replacement =
-        "(" + decoder.name + "({" + encrypted.join(",") + "}," +
-        key + "," + step + "))";
-
-      edits.push({ start, end: start + raw.length, replacement });
-      protectedStrings += 1;
-      encryptedStrings += 1;
-      continue;
     }
 
     if (
