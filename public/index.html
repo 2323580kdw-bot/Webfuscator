@@ -85,19 +85,15 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
         <input type="number" id="junkBlocks" value="1" min="0" max="50" aria-label="Junk block count">
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Anti-Tamper</strong><p>Checks core Roblox APIs, debug hook/API behavior, analysis-only debug functions, and table string conversion.</p></div>
+        <div class="setting-info"><strong>Anti-Tamper</strong><p>Checks required Roblox runtime APIs and validates generated VM bytecode integrity. Executor APIs are not treated as tampering signals.</p></div>
         <label class="toggle"><input type="checkbox" id="antiTamper" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>Hook Detection</strong><p>Checks common executor API indicators across visible environments.</p></div>
-        <label class="toggle"><input type="checkbox" id="hookDetection" checked><span>Enabled</span></label>
-      </div>
-      <div class="setting-row">
-        <div class="setting-info"><strong>Bytecode VM (Experimental)</strong><p>Virtualizes supported constant expressions and simple direct-call arguments. It is not a full Luau VM.</p></div>
+        <div class="setting-info"><strong>Bytecode VM (Experimental)</strong><p>Virtualizes supported constant expressions and direct calls. Randomized opcodes and optional bytecode integrity checks are included.</p></div>
         <label class="toggle"><input type="checkbox" id="vmVirtualization" checked><span>Enabled</span></label>
       </div>
       <div class="setting-row">
-        <div class="setting-info"><strong>CFG Flattening (Experimental)</strong><p>Flattens simple top-level if branches that contain call statements only.</p></div>
+        <div class="setting-info"><strong>CFG Flattening (Experimental)</strong><p>Flattens safe top-level if branches with calls or assignments using randomized branch IDs and dispatch order.</p></div>
         <label class="toggle"><input type="checkbox" id="cfgFlattening"><span>Enabled</span></label>
       </div>
     </div>
