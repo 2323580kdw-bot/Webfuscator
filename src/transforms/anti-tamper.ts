@@ -21,6 +21,10 @@ export interface RuntimeProtectionResult extends AntiTamperResult {
 
 export interface RuntimeProtectionOptions {
   antiTamper?: boolean;
+  /**
+   * @deprecated The previous debug-metadata heuristic was unreliable and has
+   * been removed. Kept only for source/API compatibility.
+   */
   hookDetection?: boolean;
 }
 
@@ -60,63 +64,28 @@ export function hasExecutableCode(source: string): boolean {
 }
 
 /**
- * Compact runtime integrity guard.
+ * Compact runtime sanity guard.
  *
- * Debug functions are called under pcall and their debug metadata is checked
- * for Lua-level wrappers. This detects the test's Lua closures, not every
- * native hook mechanism. Legitimate Lua implementations may produce the same
- * metadata, so this remains an opt-in compatibility heuristic.
+ * The former debug.getinfo metadata heuristic was removed because ordinary
+ * Lua closures can report what == "Lua", causing false positives. This guard
+ * checks only that the runtime's basic tostring/pcall path behaves as expected.
+ * VM bytecode integrity checks are handled separately by the VM transform.
  */
-function buildRuntimeDiagnostics(
-  nextName: () => string,
-  antiTamperEnabled: boolean,
-  hookDetectionEnabled: boolean
-): string {
-  const [
-    env, dbg, info, mask, fn, ok, meta, tostringFn, tostringOk, tostringValue,
-    names, index, checkFn
-  ] = Array.from({ length: 13 }, () => nextName());
-
-  const apiList = hookDetectionEnabled
-    ? 'if type(' + dbg + ')=="table" then local ' + names +
-      '={"gethook","getinfo","getconstant","getprotos","getconstants","dump"}; ' +
-      'for ' + index + '=1,#' + names + ' do local ' + fn + '=' + dbg +
-      '[' + names + '[' + index + ']]; if type(' + fn + ')=="function" then ' +
-      'pcall(' + fn + '); ' + checkFn + '(' + fn + '); end; end; end; ' +
-      checkFn + '(getfenv); ' + checkFn + '(' + tostringFn + '); '
-    : "";
-
-  const hookProbe = hookDetectionEnabled
-    ? 'local function ' + checkFn + '(' + fn + ') if type(' + fn +
-      ')=="function" and type(' + info + ')=="function" then local ' + ok +
-      ',' + meta + '=pcall(' + info + ',' + fn + ',"S"); if ' + ok +
-      ' and type(' + meta + ')=="table" and ' + meta + '.what=="Lua" then ' +
-      mask + '=' + mask + '+1; end; end; end; ' +
-      apiList
-    : "";
-
-  const baseProbe = antiTamperEnabled
-    ? 'local ' + tostringFn + '=(type(' + env + ')=="table" and ' + env +
-      '.tostring) or tostring; local ' + tostringOk + ',' + tostringValue +
-      '=pcall(' + tostringFn + ',{}); if not ' + tostringOk + ' or type(' +
-      tostringValue + ')~="string" then ' + mask + '=' + mask + '+512; end; '
-    : 'local ' + tostringFn + '=(type(' + env + ')=="table" and ' + env +
-      '.tostring) or tostring; ';
-
+function buildRuntimeDiagnostics(nextName: () => string): string {
+  const [ok, value] = Array.from({ length: 2 }, () => nextName());
   return (
-    'do local ' + env + '=(type(getfenv)=="function" and getfenv()) or _G; ' +
-    'local ' + dbg + '=(type(' + env + ')=="table" and ' + env + '.debug) or debug; ' +
-    'local ' + info + '=(type(' + dbg + ')=="table" and ' + dbg + '.getinfo) or nil; ' +
-    'local ' + mask + '=0; ' +
-    baseProbe +
-    hookProbe +
-    'if ' + mask + '~=0 then print("Nice try!"); error("VM: runtime integrity check failed",0); end; end;'
+    "do local " + ok + "," + value + "=pcall(tostring,{}); " +
+    "if not " + ok + " or type(" + value + ')~="string" then ' +
+    'error("VM: runtime integrity check failed",0); end; end;'
   );
 }
 
 /**
  * Inserts the runtime guard before the first executable statement.
  * The engine applies it to the final wrapper, so it runs at chunk load.
+ *
+ * Legacy hookDetection options are accepted but intentionally do not emit
+ * debug API probes. Their old metadata heuristic was unreliable.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
@@ -124,9 +93,8 @@ export function injectRuntimeProtectionGuard(
   options: RuntimeProtectionOptions = {}
 ): RuntimeProtectionResult {
   const antiTamperEnabled = options.antiTamper === true;
-  const hookDetectionEnabled = options.hookDetection === true;
 
-  if (!antiTamperEnabled && !hookDetectionEnabled) {
+  if (!antiTamperEnabled) {
     return {
       code: source,
       applied: false,
@@ -157,33 +125,26 @@ export function injectRuntimeProtectionGuard(
     makeRandom((seed ^ 0x71c3a5d9) >>> 0),
     usedNames
   );
-  const guard = buildRuntimeDiagnostics(
-    nextName,
-    antiTamperEnabled,
-    hookDetectionEnabled
-  );
+  const guard = buildRuntimeDiagnostics(nextName);
 
   return {
     code: source.slice(0, offset) + guard + "\n" + source.slice(offset),
     applied: true,
-    antiTamperApplied: antiTamperEnabled,
-    hookDetectionApplied: hookDetectionEnabled,
-    debugDetectionApplied: antiTamperEnabled
+    antiTamperApplied: true,
+    hookDetectionApplied: false,
+    debugDetectionApplied: false
   };
 }
 
 export function injectAntiTamperGuard(source: string, seed: number): AntiTamperResult {
-  const result = injectRuntimeProtectionGuard(source, seed, {
-    antiTamper: true,
-    hookDetection: false
-  });
+  const result = injectRuntimeProtectionGuard(source, seed, { antiTamper: true });
   return { code: result.code, applied: result.antiTamperApplied };
 }
 
-export function injectHookDetectionGuard(source: string, seed: number): AntiTamperResult {
-  const result = injectRuntimeProtectionGuard(source, seed, {
-    antiTamper: false,
-    hookDetection: true
-  });
-  return { code: result.code, applied: result.hookDetectionApplied };
+/**
+ * @deprecated The former debug-metadata probe was removed due to false
+ * positives. This compatibility export no longer inserts runtime code.
+ */
+export function injectHookDetectionGuard(source: string, _seed: number): AntiTamperResult {
+  return { code: source, applied: false };
 }
