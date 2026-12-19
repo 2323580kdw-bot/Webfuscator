@@ -732,5 +732,9 @@ test("VM compiles Luau bitwise and length operators", () => {
 
   assert.equal(result.virtualizedExpressions, 3);
   assert.ok(result.code.includes("Invalid VM opcode"));
-  assert.ok(result.code.includes("BITWISE") === false);
+  assert.ok(result.code.includes("]=~"));
+  assert.ok(result.code.includes("]=#"));
+  assert.ok(result.code.includes("]&"));
+  assert.ok(result.code.includes("]|"));
+  assert.ok(result.code.includes("]<<"));
 });
