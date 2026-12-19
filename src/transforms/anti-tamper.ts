@@ -87,21 +87,21 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
   ];
 
   const apiChecks = apiNames.map((api, index) =>
-    'if type(' + debugLibraryName + "." + api + ') == "function" then ' +
+    'if type(' + debugLibraryName + "." + api + ')=="function" then ' +
     maskName + "=" + maskName + "+" + (1 << index) + "; end; "
   ).join("");
 
   return (
     "do pcall(function() local " + environmentName +
-    '=(type(getfenv) == "function" and getfenv()) or _G; local ' +
-    debugLibraryName + "=(type(" + environmentName + ') == "table" and ' +
+    '=(type(getfenv)=="function" and getfenv()) or _G; local ' +
+    debugLibraryName + "=(type(" + environmentName + ')=="table" and ' +
     environmentName + ".debug) or debug; local " + maskName + "=0; " +
-    'if type(' + debugLibraryName + ') == "table" then ' + apiChecks + "end; " +
+    'if type(' + debugLibraryName + ')=="table" then ' + apiChecks + "end; " +
     "local " + tostringName + "=(type(" + environmentName +
-    ') == "table" and ' + environmentName + ".tostring) or tostring; local " +
+    ')=="table" and ' + environmentName + ".tostring) or tostring; local " +
     tostringOkName + "," + tostringValueName + "=pcall(" + tostringName +
     ',{}); if not ' + tostringOkName + ' or type(' + tostringValueName +
-    ') ~= "string" then ' + maskName + "=" + maskName +
+    ')~="string" then ' + maskName + "=" + maskName +
     "+128; end; return " + maskName + " end) end;"
   );
 }
