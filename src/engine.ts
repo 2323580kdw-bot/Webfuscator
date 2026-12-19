@@ -154,12 +154,6 @@ export function obfuscateLuau(
     debugDetectionApplied = guarded.debugDetectionApplied;
   }
 
-  // Match the immediate vararg wrapper shape used by compact WOBF output.
-  // Original chunk arguments and return values pass through the IIFE.
-  const wrapperStart = options.wrapperStart ?? "return(function(...)\n";
-  const wrapperEnd = options.wrapperEnd ?? "end)(...)";
-  code = wrapperStart + code + (code.endsWith("\n") ? "" : "\n") + wrapperEnd;
-
   if (stringEncryptionEnabled) {
     const stringResult = transformLiterals(
       code,
@@ -171,6 +165,12 @@ export function obfuscateLuau(
     encryptedStrings = stringResult.encryptedStrings;
     protectedStrings = stringResult.protectedStrings;
   }
+
+  // Match the immediate vararg wrapper shape used by compact WOBF output.
+  // Original chunk arguments and return values pass through the IIFE.
+  const wrapperStart = options.wrapperStart ?? "return(function(...)\n";
+  const wrapperEnd = options.wrapperEnd ?? "end)(...)";
+  code = wrapperStart + code + (code.endsWith("\n") ? "" : "\n") + wrapperEnd;
 
   // Fail closed: every generated result must remain syntactically valid Luau.
   parseLuau(code);
