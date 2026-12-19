@@ -522,6 +522,7 @@ export function virtualizeConstantExpressions(
   );
   const helperName = nextName();
   usedNames.add(helperName);
+  const nextXorRandom = makeRandom((seed ^ 0x51f15e) >>> 0);
 
   for (const expression of candidates) {
     const start = positionToOffset(
@@ -540,9 +541,7 @@ export function virtualizeConstantExpressions(
     if (expression.type === "CallExpression") {
       callableArgument = "," + renderCallable(expression.callee);
     }
-    const xorKey = 1 + (
-      makeRandom((seed ^ 0x51f15e) >>> 0)() % 255
-    );
+    const xorKey = 1 + (nextXorRandom() % 255);
     const encodedInstructions = instructions.map((value) => value ^ xorKey);
     const [expectedHash1, expectedHash2] = integrityEnabled
       ? checksumBytecode(encodedInstructions)
