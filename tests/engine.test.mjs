@@ -122,6 +122,25 @@ test("protects supported ASCII string literals", () => {
   assert.ok(!result.code.includes('"hello"'));
 });
 
+test("protects strings safely inside print calls and Lua call-sugar syntax", () => {
+  const source = [
+    "local old_rawget = rawget",
+    "rawget = function(t, k)",
+    '  print("[RAWGET]", tostring(t), tostring(k))',
+    '  warn "[RAWGET]"',
+    "  return old_rawget(t, k)",
+    "end"
+  ].join("\n");
+
+  const result = obfuscateLuau(source, { seed: 818 });
+
+  assert.equal(result.protectedStrings, 2);
+  assert.ok(result.code.includes("print((string.char("));
+  assert.ok(result.code.includes("warn (string.char("));
+  assert.ok(!result.code.includes("printstring.char"));
+  assert.ok(!result.code.includes("warnstring.char"));
+});
+
 test("does not rewrite strings when the original source shadows string", () => {
   const source = 'local string = {}; local greeting = "hello"; print(greeting)';
   const result = obfuscateLuau(source, { seed: 13 });
