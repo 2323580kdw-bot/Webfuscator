@@ -14,7 +14,6 @@ export interface ObfuscationOptions {
   junkBlocks?: number;
   antiTamper?: boolean;
   hookDetection?: boolean;
-  debugDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
   seed?: number;
@@ -123,13 +122,11 @@ export function obfuscateLuau(
   // Install enabled checks as one shared runtime block.
   const antiTamperEnabled = options.antiTamper !== false;
   const hookDetectionEnabled = options.hookDetection !== false;
-  // Debug checks are opt-in because debug libraries differ between runtimes.
-  const debugDetectionEnabled = options.debugDetection === true;
-  if (antiTamperEnabled || hookDetectionEnabled || debugDetectionEnabled) {
+  // Debug API checks are included automatically whenever Anti-Tamper is enabled.
+  if (antiTamperEnabled || hookDetectionEnabled) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
       antiTamper: antiTamperEnabled,
       hookDetection: hookDetectionEnabled,
-      debugDetection: debugDetectionEnabled
     });
     code = guarded.code;
     antiTamperApplied = guarded.antiTamperApplied;
