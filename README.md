@@ -6,7 +6,7 @@ A browser-based Luau source transformation project.
 
 - **Browser UI:** TypeScript bundled to JavaScript with esbuild.
 - **Official syntax validation:** Roblox's official Luau C++ parser, compiled to WebAssembly with Emscripten.
-- **Source transformations:** TypeScript passes currently handle scope-aware local renaming, supported strings/numbers, and junk generation.
+- **Source transformations:** TypeScript passes handle scope-aware local renaming, supported strings/numbers, junk generation, and an optional Roblox runtime sanity guard.
 - **Build:** GitHub Actions checks out a pinned Luau source revision, compiles the parser module, runs tests, and generates the static browser assets.
 - **Runtime:** Input and output are processed locally in the browser. The WASM bridge parses source only; it does not execute user scripts.
 
@@ -19,6 +19,7 @@ The user does not need Rust, C++, CMake, or Emscripten installed locally. The ho
 - **Numeric obfuscation:** safe integer literals are wrapped in varied reversible arithmetic expressions.
 - **Meme decoys:** one unique phrase is placed inside junk for ordinary scripts, and two for larger scripts (12 KB or 1,500+ tokens). The phrases occur only in junk blocks.
 - **Junk blocks:** isolated local table/arithmetic expressions are inserted before a final top-level return when possible.
+- **Anti-tamper:** enabled by default; inserts a randomized-name guard before the first executable statement. It validates core Luau/Roblox runtime APIs and checks that `RunService` can be obtained. If validation fails, it prints `Nice try.` and exits the protected script. The UI includes an opt-out toggle.
 
 ## Parser validation
 
@@ -30,7 +31,7 @@ The transformation passes still use the current TypeScript parser for their sour
 
 This project targets **Luau**, not every Lua dialect or custom executor environment. Roblox global names and standard Luau libraries are kept intact, but arbitrary user-defined runtime APIs are not renamed when they are global references.
 
-String conversion remains limited to ASCII. Numeric conversion remains limited to safe integers. This is not a full VM-based obfuscator yet, and no client-side protection is unbreakable. The engine does not include anti-debugging, executor probing, or runtime evasion checks.
+String conversion remains limited to ASCII. Numeric conversion remains limited to safe integers. This is not a full VM-based obfuscator yet, and no client-side protection is unbreakable. The anti-tamper guard is a runtime sanity/integrity check, not a cryptographic signature. A modified client can still alter or remove client-side checks, and the guard does not identify every hook or debugger. It does not block debugging tools or attempt to evade analysis.
 
 ## Cloudflare Pages
 
