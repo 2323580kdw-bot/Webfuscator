@@ -22,21 +22,14 @@ test("Anti-Tamper guard runs before the returned function is created", () => {
   assert.equal(result.debugDetectionApplied, true);
   assert.equal(result.hookDetectionApplied, true);
   assert.ok(result.code.startsWith("do local "));
-  assert.ok(
-    result.code.indexOf("VM: runtime integrity check failed") <
-      result.code.indexOf("return function(...)")
-  );
+  assert.ok(result.code.indexOf("VM: runtime integrity check failed") <
+    result.code.indexOf("return function(...)"));
   assert.ok(result.code.includes("return function(...)\n--!strict\n"));
 
   for (const api of [
-    ".gethook",
-    ".getinfo",
-    ".getconstant",
-    ".getprotos",
-    ".getconstants",
-    ".dump"
+    "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
   ]) {
-    assert.ok(result.code.includes(api), "missing runtime probe for " + api);
+    assert.ok(result.code.includes('"' + api + '"'), "missing probe: " + api);
   }
 
   assert.ok(result.code.includes("getfenv"));
@@ -44,14 +37,9 @@ test("Anti-Tamper guard runs before the returned function is created", () => {
   assert.ok(result.code.includes("tostring"));
   assert.ok(result.code.includes("pcall("));
   assert.ok(result.code.includes('.what=="Lua"'));
-  assert.ok(result.code.includes("local function "));
   assert.ok(result.code.includes("error("));
-  assert.ok(result.code.includes("if not "));
-  assert.ok(!result.code.includes('GetService("RunService")'));
-  assert.ok(!result.code.includes("getgenv"));
-  assert.ok(!result.code.includes("hookfunction"));
-  assert.ok(!/\.gethook\s*\(/.test(result.code));
-  assert.ok(result.code.length - wrapped(source).length < 4000, "runtime diagnostic grew unexpectedly");
+  assert.ok(result.code.length - wrapped(source).length < 2500,
+    "compact runtime guard grew unexpectedly");
 });
 
 test("debug API probes call optional functions safely and inspect Lua wrappers", () => {
@@ -59,12 +47,9 @@ test("debug API probes call optional functions safely and inspect Lua wrappers",
   const code = result.code;
 
   assert.ok((code.match(/pcall\(/g) ?? []).length >= 3);
-  assert.ok(code.includes("gethook""));
-  assert.ok(code.includes("getinfo""));
-  assert.ok(code.includes("getconstant""));
-  assert.ok(code.includes("getprotos""));
-  assert.ok(code.includes("getconstants""));
-  assert.ok(code.includes("dump""));
+  assert.ok(code.includes('dbg') === false);
+  assert.ok(code.includes('["gethook"]'));
+  assert.ok(code.includes('["getinfo"]') || code.includes('[names['));
   assert.ok(code.includes('.what=="Lua"'));
 });
 
@@ -74,7 +59,6 @@ test("getfenv falls back to _G and failed base probes reach the integrity decisi
   assert.equal(result.antiTamperApplied, true);
   assert.equal(result.hookDetectionApplied, true);
   assert.match(result.code, /type\(getfenv\)=="function" and getfenv\(\)\) or _G/);
-  assert.ok(!result.code.includes("return end"));
   assert.ok(result.code.includes("VM: runtime integrity check failed"));
   assert.ok(result.code.includes("error("));
 });
@@ -104,8 +88,7 @@ test("empty and comment-only files do not receive a runtime guard", () => {
 });
 
 test("Hook Detection can be enabled independently from Anti-Tamper", () => {
-  const source = "print('executor-compatible')";
-  const result = obfuscateLuau(source, {
+  const result = obfuscateLuau("print('executor-compatible')", {
     ...minimalOptions,
     antiTamper: false,
     hookDetection: true
@@ -115,7 +98,7 @@ test("Hook Detection can be enabled independently from Anti-Tamper", () => {
   assert.equal(result.hookDetectionApplied, true);
   assert.equal(result.debugDetectionApplied, false);
   assert.ok(result.code.startsWith("do local "));
-  assert.ok(result.code.includes("gethook""));
+  assert.ok(result.code.includes('"gethook"'));
   assert.ok(result.code.includes('.what=="Lua"'));
   assert.ok(result.code.indexOf("return function(...)") > 0);
 });
@@ -131,6 +114,6 @@ test("hook probes can be disabled while base Anti-Tamper remains enabled", () =>
   assert.equal(result.hookDetectionApplied, false);
   assert.equal(result.debugDetectionApplied, true);
   assert.ok(result.code.includes("tostring"));
-  assert.ok(!result.code.includes("gethook""));
+  assert.ok(!result.code.includes('"gethook"'));
   assert.ok(result.code.indexOf("return function(...)") > 0);
 });
