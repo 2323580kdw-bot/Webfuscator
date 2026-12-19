@@ -1,0 +1,12 @@
+[package]
+name = "webfuscator-vm-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Register-based bytecode format and verifier for Webfuscator"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
