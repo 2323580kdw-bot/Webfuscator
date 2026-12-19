@@ -20,7 +20,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   const result = obfuscateLuau(source, { seed: 12345 });
 
   assert.equal(result.renamedBindings, 1);
-  assert.ok(result.code.startsWith("return(function(...)\\n"));
+  assert.ok(result.code.startsWith("return(function(...)\n"));
   assert.equal(result.hookDetectionApplied, true);
   assert.ok(result.code.indexOf("return(function(...)") < result.code.indexOf("VM: runtime integrity check failed"));
   assert.ok(result.code.includes("return(function(...)\n--!strict\r\n-- keep this comment\r\n"));
