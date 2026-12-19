@@ -80,8 +80,8 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
   const [
     environmentName, debugLibraryName, maskName,
     tostringName, tostringOkName, tostringValueName,
-    checkOkName, detectedMaskName, hookOkName, hookValueName
-  ] = Array.from({ length: 10 }, () => nextName());
+    checkOkName, detectedMaskName
+  ] = Array.from({ length: 8 }, () => nextName());
 
   const apiNames = [
     "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
@@ -92,13 +92,6 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
     maskName + "=" + maskName + "+" + (1 << index) + "; end; "
   ).join("");
 
-  // A reported active hook is a separate signal from API availability.
-  const activeHookCheck =
-    'if type(' + debugLibraryName + '.gethook)=="function" then local ' +
-    hookOkName + "," + hookValueName + "=pcall(" + debugLibraryName +
-    '.gethook); if not ' + hookOkName + " or " + hookValueName +
-    "~=nil then " + maskName + "=" + maskName + "+256; end; end; ";
-
   return (
     "do local " + checkOkName + "," + detectedMaskName + "=pcall(function() " +
     "local " + environmentName +
@@ -106,7 +99,7 @@ function buildRuntimeDiagnostics(nextName: () => string): string {
     debugLibraryName + "=(type(" + environmentName + ')=="table" and ' +
     environmentName + ".debug) or debug; local " + maskName + "=0; " +
     'if type(' + debugLibraryName + ')=="table" then ' +
-    apiChecks + activeHookCheck + "end; " +
+    apiChecks + "end; " +
     "local " + tostringName + "=(type(" + environmentName +
     ')=="table" and ' + environmentName + ".tostring) or tostring; local " +
     tostringOkName + "," + tostringValueName + "=pcall(" + tostringName +
