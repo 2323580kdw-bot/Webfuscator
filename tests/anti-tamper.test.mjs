@@ -11,19 +11,19 @@ const minimalOptions = {
 };
 
 function wrapped(source) {
-  return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)";
+  return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)(...)";
 }
 
-test("Anti-Tamper guard runs before the returned function is created", () => {
+test("Anti-Tamper guard runs inside the immediately invoked WOBF wrapper", () => {
   const source = "--!strict\nprint('hello')";
   const result = obfuscateLuau(source, minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
   assert.equal(result.debugDetectionApplied, true);
   assert.equal(result.hookDetectionApplied, true);
-  assert.ok(result.code.startsWith("do local "));
-  assert.ok(result.code.indexOf("VM: runtime integrity check failed") <
-    result.code.indexOf("return(function(...)"));
+  assert.ok(result.code.startsWith("return(function(...)\\n"));
+  assert.ok(result.code.indexOf("return(function(...)") <
+    result.code.indexOf("VM: runtime integrity check failed"));
   assert.ok(result.code.includes("return(function(...)\n--!strict\n"));
 
   for (const api of [
@@ -104,7 +104,7 @@ test("Hook Detection can be enabled independently from Anti-Tamper", () => {
   assert.ok(result.code.startsWith("do local "));
   assert.ok(result.code.includes('"gethook"'));
   assert.ok(result.code.includes('.what=="Lua"'));
-  assert.ok(result.code.indexOf("return(function(...)") > 0);
+  assert.ok(result.code.startsWith("return(function(...)\\n"));
 });
 
 test("hook probes can be disabled while base Anti-Tamper remains enabled", () => {
