@@ -24,6 +24,12 @@ on:
       - main
   workflow_dispatch:
 
+# Multiple source commits can otherwise start parallel jobs that race while
+# auto-committing the generated browser and WASM assets.
+concurrency:
+  group: webfuscator-build-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
