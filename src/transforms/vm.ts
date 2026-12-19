@@ -52,7 +52,7 @@ const OPCODE_NAMES = [
   "POWER", "EQUAL", "NOT_EQUAL", "LESS_THAN", "LESS_OR_EQUAL",
   "GREATER_THAN", "GREATER_OR_EQUAL", "BITWISE_AND", "BITWISE_OR",
   "BITWISE_XOR", "SHIFT_LEFT", "SHIFT_RIGHT", "NEGATE", "NOT",
-  "BITWISE_NOT", "LENGTH", "CALL", "CONCAT"
+  "LENGTH", "CALL", "CONCAT"
 ] as const;
 
 type OpcodeName = typeof OPCODE_NAMES[number];
@@ -139,7 +139,6 @@ function inspectExpression(expression: Expression): ExpressionInfo {
       if (
         expression.operator !== "-" &&
         expression.operator !== "not" &&
-        expression.operator !== "~" &&
         expression.operator !== "#"
       ) {
         return { supported: false, hasOperator: false };
@@ -297,7 +296,6 @@ function compileExpression(
       const unaryOpcode: Record<string, number> = {
         "-": opcode.NEGATE,
         "not": opcode.NOT,
-        "~": opcode.BITWISE_NOT,
         "#": opcode.LENGTH
       };
       const operationCode = unaryOpcode[expression.operator];
@@ -407,10 +405,6 @@ function makeVmHelper(
   handlers.push(
     opcodeName + "==" + opcode.NOT + " then " +
     stackName + "[" + topName + "]=not " + stackName + "[" + topName + "]; "
-  );
-  handlers.push(
-    opcodeName + "==" + opcode.BITWISE_NOT + " then " +
-    stackName + "[" + topName + "]=~" + stackName + "[" + topName + "]; "
   );
   handlers.push(
     opcodeName + "==" + opcode.LENGTH + " then " +
