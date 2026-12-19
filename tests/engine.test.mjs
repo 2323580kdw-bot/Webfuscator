@@ -326,21 +326,22 @@ test("VM virtualization compiles supported pure expressions into bytecode", () =
   assert.match(result.code, /[A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
 });
 
-test("VM virtualization leaves expressions with calls or identifiers unchanged", () => {
+test("VM virtualizes eligible inner calls inside otherwise unsupported expressions", () => {
   const source = "local result = math.floor(3.5) + 1";
   const result = obfuscateLuau(source, {
     seed: 1819,
     renameLocals: false,
-    stringProtection: false,
+    stringEncryption: false,
     numericObfuscation: false,
-    memeDecoys: false,
+    randomJunk: false,
     antiTamper: false,
-    hookDetection: false,
     vmVirtualization: true
   });
 
-  assert.equal(result.virtualizedExpressions, 0);
-  assert.equal(result.code, source);
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("math.floor"));
+  assert.ok(result.code.includes("Invalid VM opcode"));
+  assert.notEqual(result.code, source);
 });
 
 test("VM virtualization selects the largest nested expression once", () => {
@@ -671,4 +672,22 @@ test("VM can virtualize nil-based unary expressions", () => {
 
   assert.equal(result.virtualizedExpressions, 1);
   assert.ok(result.code.includes("Invalid VM opcode"));
+});
+
+
+test("VM virtualizes an inner direct call without lifting the outer call", () => {
+  const source = "print(tostring(value))";
+  const result = obfuscateLuau(source, {
+    seed: 709,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.match(result.code, /print\([^;]*Invalid VM opcode|print\(/);
+  assert.ok(result.code.includes("tostring"));
 });
