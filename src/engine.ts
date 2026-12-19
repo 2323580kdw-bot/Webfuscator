@@ -103,8 +103,8 @@ export function obfuscateLuau(
     program = parse(code, { syntax: "luau" });
   }
 
-  // Experimental bytecode VM: supported constant expressions and simple
-  // direct calls with constant arguments become stack-machine instructions.
+  // Experimental bytecode VM: supported pure expressions, lexical value
+  // loads, and eligible direct calls become stack-machine instructions.
   if (options.vmVirtualization === true) {
     const vm = virtualizeConstantExpressions(code, program, seed, antiTamperEnabled);
     code = vm.code;
