@@ -100,17 +100,16 @@ footer{text-align:center;color:#625e70;font-size:11px;padding:35px}
   </section>
 
   <section class="settings">
-    <h3>WebfuscatorV2 Wrapper</h3>
+    <h3>WOBF Runtime Wrapper</h3>
     <div class="setting-grid">
       <div>
-        <div class="setting-info"><strong>Custom Start</strong><p>Beginning of the returned runtime wrapper. Leave both fields empty for the standard wrapper.</p></div>
-        <textarea id="wrapperStart" class="wrapper-code" spellcheck="false" aria-label="Custom wrapper start">local WebfuscatorV2 = (function(...)
+        <div class="setting-info"><strong>Custom Start</strong><p>Optional custom prefix. Leave empty to use the WOBF immediate wrapper.</p></div>
+        <textarea id="wrapperStart" class="wrapper-code" spellcheck="false" aria-label="Custom wrapper start">
 </textarea>
       </div>
       <div>
-        <div class="setting-info"><strong>Custom End</strong><p>Ending of the wrapper. Both start and end must be provided together.</p></div>
-        <textarea id="wrapperEnd" class="wrapper-code" spellcheck="false" aria-label="Custom wrapper end">end)
-return WebfuscatorV2</textarea>
+        <div class="setting-info"><strong>Custom End</strong><p>Optional custom suffix. Both custom fields must be provided together.</p></div>
+        <textarea id="wrapperEnd" class="wrapper-code" spellcheck="false" aria-label="Custom wrapper end"></textarea>
       </div>
     </div>
   </section>
