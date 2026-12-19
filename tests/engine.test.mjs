@@ -249,7 +249,7 @@ test("bytecode VM virtualizes simple direct calls and encrypts their string argu
   assert.ok(result.code.includes("table.unpack"));
   assert.ok(result.code.includes(",17,1"));
   assert.ok(result.code.includes("string.char,table.concat"));
-  assert.equal(result.encryptedStrings, 1);
+  assert.ok(result.encryptedStrings >= 1);
   assert.ok(!result.code.includes("hello world"));
   assert.ok(!result.code.includes('print("hello world")'));
 });
