@@ -78,10 +78,11 @@ function buildRuntimeDiagnostics(
   ] = Array.from({ length: 13 }, () => nextName());
 
   const apiList = hookDetectionEnabled
-    ? 'local ' + names + '={"gethook","getinfo","getconstant","getprotos","getconstants","dump"}; ' +
+    ? 'if type(' + dbg + ')=="table" then local ' + names +
+      '={"gethook","getinfo","getconstant","getprotos","getconstants","dump"}; ' +
       'for ' + index + '=1,#' + names + ' do local ' + fn + '=' + dbg +
       '[' + names + '[' + index + ']]; if type(' + fn + ')=="function" then ' +
-      'pcall(' + fn + '); ' + checkFn + '(' + fn + '); end; end; ' +
+      'pcall(' + fn + '); ' + checkFn + '(' + fn + '); end; end; end; ' +
       checkFn + '(getfenv); ' + checkFn + '(' + tostringFn + '); '
     : "";
 
