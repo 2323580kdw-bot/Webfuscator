@@ -65,6 +65,7 @@ const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
+const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
 const status = getElement<HTMLDivElement>("status");
@@ -103,7 +104,8 @@ obfuscateButton.addEventListener("click", async () => {
       junkBlocks,
       antiTamper: antiTamperInput.checked,
       hookDetection: hookDetectionInput.checked,
-      vmVirtualization: vmVirtualizationInput.checked
+      vmVirtualization: vmVirtualizationInput.checked,
+      cfgFlattening: cfgFlatteningInput.checked
     });
 
     status.textContent = "Checking generated output with the official Luau parser...";
@@ -122,6 +124,7 @@ obfuscateButton.addEventListener("click", async () => {
       result.memeExpressions + " meme phrases · " +
       result.insertedJunkBlocks + " junk blocks · " +
       result.virtualizedExpressions + " VM expressions · " +
+      result.flattenedIfStatements + " CFG blocks · " +
       (result.antiTamperApplied ? "anti-tamper enabled" : "anti-tamper skipped") + " · " +
       (result.hookDetectionApplied ? "hook detection enabled." : "hook detection skipped.");
   } catch (error) {
