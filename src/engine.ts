@@ -137,18 +137,11 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Encrypt the transformed body first, then wrap it. Runtime protection is
-  // injected after wrapping so it executes at chunk load, before the returned
-  // function can be handed to a caller.
+  // Runtime protection is inserted at the beginning of the wrapped body.
+  // The default IIFE executes immediately, so the guard runs before user code.
   const stringEncryptionEnabled =
     options.stringEncryption ?? (options.stringProtection !== false);
-
-  // Starter output shape: expose the transformed chunk as a vararg function.
-  // The wrapper body can be replaced by the next VM/runtime architecture phase.
   const bodyHasExecutableCode = hasExecutableCode(code);
-  const wrapperStart = options.wrapperStart ?? "return(function(...)\n";
-  const wrapperEnd = options.wrapperEnd ?? "end)";
-  code = wrapperStart + code + (code.endsWith("\n") ? "" : "\n") + wrapperEnd;
 
   if (bodyHasExecutableCode && (antiTamperEnabled || hookDetectionEnabled)) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
@@ -160,6 +153,12 @@ export function obfuscateLuau(
     hookDetectionApplied = guarded.hookDetectionApplied;
     debugDetectionApplied = guarded.debugDetectionApplied;
   }
+
+  // Match the immediate vararg wrapper shape used by compact WOBF output.
+  // Original chunk arguments and return values pass through the IIFE.
+  const wrapperStart = options.wrapperStart ?? "return(function(...)\\n";
+  const wrapperEnd = options.wrapperEnd ?? "end)(...)";
+  code = wrapperStart + code + (code.endsWith("\\n") ? "" : "\\n") + wrapperEnd;
 
   if (stringEncryptionEnabled) {
     const stringResult = transformLiterals(
