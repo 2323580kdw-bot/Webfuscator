@@ -23,7 +23,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.ok(result.code.startsWith("local "));
   assert.equal(result.hookDetectionApplied, true);
   assert.ok(result.code.indexOf("VM: runtime integrity check failed") < result.code.indexOf("return(function(...)"));
-  assert.ok(result.code.includes("return function(...)\n--!strict\r\n-- keep this comment\r\n"));
+  assert.ok(result.code.includes("return(function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
   assert.ok(!result.code.includes("print(score)"));
