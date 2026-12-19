@@ -2,6 +2,7 @@ import { parse } from "luau-parser";
 import { renameLocalBindings } from "./transforms/rename-locals";
 import { transformLiterals } from "./transforms/literals";
 import { insertHarmlessJunk } from "./transforms/junk";
+import { injectAntiTamperGuard } from "./transforms/anti-tamper";
 
 export interface ObfuscationOptions {
   renameLocals?: boolean;
@@ -9,6 +10,7 @@ export interface ObfuscationOptions {
   numericObfuscation?: boolean;
   memeDecoys?: boolean;
   junkBlocks?: number;
+  antiTamper?: boolean;
   seed?: number;
 }
 
@@ -19,6 +21,7 @@ export interface ObfuscationResult {
   obfuscatedNumbers: number;
   memeExpressions: number;
   insertedJunkBlocks: number;
+  antiTamperApplied: boolean;
 }
 
 function createSeed(): number {
@@ -51,6 +54,7 @@ export function obfuscateLuau(
   let obfuscatedNumbers = 0;
   let memeExpressions = 0;
   let insertedJunkBlocks = 0;
+  let antiTamperApplied = false;
 
   // Literal rewriting runs against original scopes, before local renaming.
   // Number expressions are independent from meme/junk generation.
@@ -86,8 +90,7 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Fail closed: every generated result must remain syntactically valid Luau.
-  parse(code, { syntax: "luau" });
+  // Add the runtime guard last so it stays ahead of all executable source.\n  // Leading comments/directives remain untouched by the insertion pass.\n  if (options.antiTamper !== false) {\n    const guarded = injectAntiTamperGuard(code, seed);\n    code = guarded.code;\n    antiTamperApplied = guarded.applied;\n  }\n\n  // Fail closed: every generated result must remain syntactically valid Luau.\n  parse(code, { syntax: "luau" });
 
   return {
     code,
@@ -95,6 +98,7 @@ export function obfuscateLuau(
     protectedStrings,
     obfuscatedNumbers,
     memeExpressions,
-    insertedJunkBlocks
+    insertedJunkBlocks,
+    antiTamperApplied
   };
 }
