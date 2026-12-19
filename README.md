@@ -20,6 +20,7 @@ The user does not need Rust, C++, CMake, or Emscripten installed locally. The ho
 - **Meme decoys:** one unique phrase is placed inside junk for ordinary scripts, and two for larger scripts (12 KB or 1,500+ tokens). The phrases occur only in junk blocks.
 - **Junk blocks:** isolated local table/arithmetic expressions are inserted before a final top-level return when possible.
 - **Anti-tamper:** enabled by default; inserts a randomized-name guard before the first executable statement. It validates core Luau/Roblox runtime APIs and checks that `RunService` can be obtained. If validation fails, it prints `Nice try.` and exits the protected script. The UI includes an opt-out toggle.
+- **Hook environment indicators:** enabled by default as a separate option; checks for common non-Roblox globals such as `getgenv`, `hookfunction`, `hookmetamethod`, `getrawmetatable`, `newcclosure`, and `checkcaller`. If one is present, it prints `Nice try.` and exits the protected script. This is a heuristic for a modified runtime, not proof that a function was hooked; custom environments can cause false positives.
 
 ## Parser validation
 
@@ -31,7 +32,7 @@ The transformation passes still use the current TypeScript parser for their sour
 
 This project targets **Luau**, not every Lua dialect or custom executor environment. Roblox global names and standard Luau libraries are kept intact, but arbitrary user-defined runtime APIs are not renamed when they are global references.
 
-String conversion remains limited to ASCII. Numeric conversion remains limited to safe integers. This is not a full VM-based obfuscator yet, and no client-side protection is unbreakable. The anti-tamper guard is a runtime sanity/integrity check, not a cryptographic signature. A modified client can still alter or remove client-side checks, and the guard does not identify every hook or debugger. It does not block debugging tools or attempt to evade analysis.
+String conversion remains limited to ASCII. Numeric conversion remains limited to safe integers. This is not a full VM-based obfuscator yet, and no client-side protection is unbreakable. These runtime checks are not cryptographic signatures. A modified client can alter or remove client-side checks, and the hook-environment scan can miss hooks that do not expose the listed globals. Roblox Luau does not provide a trusted API that reports whether Studio's debugger is attached, so the project does not claim reliable debugger detection. The checks do not disable debugging tools or attempt to evade analysis.
 
 ## Cloudflare Pages
 
