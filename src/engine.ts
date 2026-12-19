@@ -12,6 +12,8 @@ export interface ObfuscationOptions {
   /** @deprecated Use stringEncryption. */
   stringProtection?: boolean;
   numericObfuscation?: boolean;
+  randomJunk?: boolean;
+  /** @deprecated Use randomJunk. */
   memeDecoys?: boolean;
   junkBlocks?: number;
   antiTamper?: boolean;
@@ -110,13 +112,14 @@ export function obfuscateLuau(
     program = parse(code, { syntax: "luau" });
   }
 
-  if (junkBlocks > 0 || options.memeDecoys !== false) {
+  const randomJunkEnabled = options.randomJunk ?? (options.memeDecoys !== false);
+  if (junkBlocks > 0 || randomJunkEnabled) {
     const junk = insertHarmlessJunk(
       code,
       program,
       seed,
       junkBlocks,
-      options.memeDecoys !== false
+      randomJunkEnabled
     );
     code = junk.code;
     insertedJunkBlocks = junk.insertedBlocks;

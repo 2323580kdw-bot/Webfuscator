@@ -60,7 +60,7 @@ const outputInput = getElement<HTMLTextAreaElement>("output");
 const renameLocalsInput = getElement<HTMLInputElement>("renameLocals");
 const stringEncryptionInput = getElement<HTMLInputElement>("stringEncryption");
 const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation");
-const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
+const randomJunkInput = getElement<HTMLInputElement>("randomJunk");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
@@ -100,7 +100,7 @@ obfuscateButton.addEventListener("click", async () => {
       renameLocals: renameLocalsInput.checked,
       stringEncryption: stringEncryptionInput.checked,
       numericObfuscation: numericObfuscationInput.checked,
-      memeDecoys: memeDecoysInput.checked,
+      randomJunk: randomJunkInput.checked,
       junkBlocks,
       antiTamper: antiTamperInput.checked,
       hookDetection: hookDetectionInput.checked,
@@ -121,8 +121,7 @@ obfuscateButton.addEventListener("click", async () => {
       result.renamedBindings + " locals · " +
       result.encryptedStrings + " encrypted strings · " +
       result.obfuscatedNumbers + " numbers · " +
-      result.memeExpressions + " meme phrases · " +
-      result.insertedJunkBlocks + " junk blocks · " +
+      result.insertedJunkBlocks + " randomized junk blocks · " +
       result.virtualizedExpressions + " VM chunks · " +
       result.flattenedIfStatements + " CFG blocks · " +
       (result.antiTamperApplied ? "anti-tamper + debug checks enabled" : "anti-tamper + debug checks skipped") + " · " +

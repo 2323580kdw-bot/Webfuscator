@@ -35,9 +35,10 @@ export function createUniqueNameGenerator(
     let candidate = "";
 
     do {
+      const length = 5 + (random() % 9);
       candidate = FIRST[random() % FIRST.length];
 
-      for (let index = 0; index < 7; index += 1) {
+      for (let index = 1; index < length; index += 1) {
         candidate += REST[random() % REST.length];
       }
     } while (used.has(candidate));

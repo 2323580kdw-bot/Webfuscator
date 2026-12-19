@@ -46,26 +46,17 @@ const SKIP_AST_KEYS = new Set([
   "definition", "attributes", "isConst"
 ]);
 
-const OPCODE = {
-  PUSH_CONSTANT: 1,
-  ADD: 2,
-  SUBTRACT: 3,
-  MULTIPLY: 4,
-  DIVIDE: 5,
-  FLOOR_DIVIDE: 6,
-  MODULO: 7,
-  POWER: 8,
-  EQUAL: 9,
-  NOT_EQUAL: 10,
-  LESS_THAN: 11,
-  LESS_OR_EQUAL: 12,
-  GREATER_THAN: 13,
-  GREATER_OR_EQUAL: 14,
-  NEGATE: 15,
-  NOT: 16,
-  CALL: 17,
-  CONCAT: 18
-} as const;
+const OPCODE_NAMES = [
+  "PUSH_CONSTANT", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE",
+  "FLOOR_DIVIDE", "MODULO", "POWER", "EQUAL", "NOT_EQUAL",
+  "LESS_THAN", "LESS_OR_EQUAL", "GREATER_THAN", "GREATER_OR_EQUAL",
+  "NEGATE", "NOT", "CALL", "CONCAT"
+] as const;
+
+type OpcodeName = typeof OPCODE_NAMES[number];
+type OpcodeMap = Record<OpcodeName, number>;
+
+
 
 function makeRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -76,6 +67,18 @@ function makeRandom(seed: number): () => number {
     state ^= state << 5;
     return state >>> 0;
   };
+}
+
+function createOpcodeMap(seed: number): OpcodeMap {
+  const random = makeRandom(seed);
+  const values = Array.from({ length: OPCODE_NAMES.length }, (_, index) => index + 1);
+  for (let index = values.length - 1; index > 0; index -= 1) {
+    const swapIndex = random() % (index + 1);
+    [values[index], values[swapIndex]] = [values[swapIndex], values[index]];
+  }
+  const map = {} as OpcodeMap;
+  OPCODE_NAMES.forEach((name, index) => { map[name] = values[index]; });
+  return map;
 }
 
 function buildLineOffsets(source: string): number[] {
@@ -241,40 +244,41 @@ function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
 function compileExpression(
   expression: Expression,
   instructions: number[],
-  constants: string[]
+  constants: string[],
+  opcode: OpcodeMap
 ): void {
   switch (expression.type) {
     case "NumberLiteral": {
       const index = constants.push(expression.raw);
-      instructions.push(OPCODE.PUSH_CONSTANT, index);
+      instructions.push(opcode.PUSH_CONSTANT, index);
       return;
     }
     case "BooleanLiteral": {
       const index = constants.push(expression.value ? "true" : "false");
-      instructions.push(OPCODE.PUSH_CONSTANT, index);
+      instructions.push(opcode.PUSH_CONSTANT, index);
       return;
     }
     case "StringLiteral": {
       const index = constants.push(expression.raw);
-      instructions.push(OPCODE.PUSH_CONSTANT, index);
+      instructions.push(opcode.PUSH_CONSTANT, index);
       return;
     }
     case "ParenthesizedExpression":
-      compileExpression(expression.expression, instructions, constants);
+      compileExpression(expression.expression, instructions, constants, opcode);
       return;
     case "UnaryExpression":
-      compileExpression(expression.argument, instructions, constants);
-      instructions.push(expression.operator === "-" ? OPCODE.NEGATE : OPCODE.NOT);
+      compileExpression(expression.argument, instructions, constants, opcode);
+      instructions.push(expression.operator === "-" ? opcode.NEGATE : opcode.NOT);
       return;
     case "BinaryExpression": {
-      compileExpression(expression.left, instructions, constants);
-      compileExpression(expression.right, instructions, constants);
+      compileExpression(expression.left, instructions, constants, opcode);
+      compileExpression(expression.right, instructions, constants, opcode);
       const opcodeByOperator: Record<string, number> = {
-        "+": OPCODE.ADD, "-": OPCODE.SUBTRACT, "*": OPCODE.MULTIPLY,
-        "/": OPCODE.DIVIDE, "//": OPCODE.FLOOR_DIVIDE, "%": OPCODE.MODULO,
-        "^": OPCODE.POWER, "..": OPCODE.CONCAT, "==": OPCODE.EQUAL, "~=": OPCODE.NOT_EQUAL,
-        "<": OPCODE.LESS_THAN, "<=": OPCODE.LESS_OR_EQUAL,
-        ">": OPCODE.GREATER_THAN, ">=": OPCODE.GREATER_OR_EQUAL
+        "+": opcode.ADD, "-": opcode.SUBTRACT, "*": opcode.MULTIPLY,
+        "/": opcode.DIVIDE, "//": opcode.FLOOR_DIVIDE, "%": opcode.MODULO,
+        "^": opcode.POWER, "..": opcode.CONCAT, "==": opcode.EQUAL, "~=": opcode.NOT_EQUAL,
+        "<": opcode.LESS_THAN, "<=": opcode.LESS_OR_EQUAL,
+        ">": opcode.GREATER_THAN, ">=": opcode.GREATER_OR_EQUAL
       };
       const opcode = opcodeByOperator[expression.operator];
       if (opcode === undefined) throw new Error("Unsupported operator reached the VM compiler.");
@@ -285,7 +289,7 @@ function compileExpression(
       for (const argument of expression.arguments) {
         compileExpression(argument, instructions, constants);
       }
-      instructions.push(OPCODE.CALL, expression.arguments.length);
+      instructions.push(opcode.CALL, expression.arguments.length);
       return;
     }
     default:
@@ -296,30 +300,70 @@ function compileExpression(
 function makeVmHelper(
   helperName: string,
   seed: number,
-  usedNames: Set<string>
+  usedNames: Set<string>,
+  opcode: OpcodeMap
 ): string {
-  const nextName = createUniqueNameGenerator(makeRandom(seed), usedNames);
+  const random = makeRandom(seed);
+  const nextName = createUniqueNameGenerator(random, usedNames);
   const [
     codeName, constantsName, functionName, stackName, topName, pcName,
     opcodeName, rightName, unpackName, argumentCountName, argumentsName,
     argumentIndexName
   ] = Array.from({ length: 12 }, () => nextName());
 
-  const binaryOperations: Array<[number, string]> = [
-    [OPCODE.ADD, "+"], [OPCODE.SUBTRACT, "-"], [OPCODE.MULTIPLY, "*"],
-    [OPCODE.DIVIDE, "/"], [OPCODE.FLOOR_DIVIDE, "//"], [OPCODE.MODULO, "%"],
-    [OPCODE.POWER, "^"], [OPCODE.EQUAL, "=="], [OPCODE.NOT_EQUAL, "~="],
-    [OPCODE.LESS_THAN, "<"], [OPCODE.LESS_OR_EQUAL, "<="],
-    [OPCODE.GREATER_THAN, ">"], [OPCODE.GREATER_OR_EQUAL, ">="],
-    [OPCODE.CONCAT, ".."]
+  const handlers: string[] = [
+    opcodeName + "==" + opcode.PUSH_CONSTANT + " then local " +
+      rightName + "=" + codeName + "[" + pcName + "]; " +
+      pcName + "=" + pcName + "+1; " +
+      topName + "=" + topName + "+1; " +
+      stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; "
   ];
 
-  const branches = binaryOperations.map(([opcode, operator]) =>
-    "elseif " + opcodeName + "==" + opcode + " then local " +
-    rightName + "=" + stackName + "[" + topName + "]; " +
-    topName + "=" + topName + "-1; " +
-    stackName + "[" + topName + "]=" + stackName + "[" + topName + "]" +
-    operator + rightName + "; "
+  const binaryOperations: Array<[number, string]> = [
+    [opcode.ADD, "+"], [opcode.SUBTRACT, "-"], [opcode.MULTIPLY, "*"],
+    [opcode.DIVIDE, "/"], [opcode.FLOOR_DIVIDE, "//"], [opcode.MODULO, "%"],
+    [opcode.POWER, "^"], [opcode.EQUAL, "=="], [opcode.NOT_EQUAL, "~="],
+    [opcode.LESS_THAN, "<"], [opcode.LESS_OR_EQUAL, "<="],
+    [opcode.GREATER_THAN, ">"], [opcode.GREATER_OR_EQUAL, ">="],
+    [opcode.CONCAT, ".."]
+  ];
+
+  for (const [operationCode, operator] of binaryOperations) {
+    handlers.push(
+      opcodeName + "==" + operationCode + " then local " +
+      rightName + "=" + stackName + "[" + topName + "]; " +
+      topName + "=" + topName + "-1; " +
+      stackName + "[" + topName + "]=" + stackName + "[" + topName + "]" +
+      operator + rightName + "; "
+    );
+  }
+
+  handlers.push(
+    opcodeName + "==" + opcode.NEGATE + " then " +
+    stackName + "[" + topName + "]=-" + stackName + "[" + topName + "]; "
+  );
+  handlers.push(
+    opcodeName + "==" + opcode.NOT + " then " +
+    stackName + "[" + topName + "]=not " + stackName + "[" + topName + "]; "
+  );
+  handlers.push(
+    opcodeName + "==" + opcode.CALL + " then " +
+    "local " + argumentCountName + "=" + codeName + "[" + pcName + "]; " +
+    pcName + "=" + pcName + "+1; local " + argumentsName + "={}; " +
+    "for " + argumentIndexName + "=" + argumentCountName + ",1,-1 do " +
+    argumentsName + "[" + argumentIndexName + "]=" + stackName + "[" + topName + "]; " +
+    topName + "=" + topName + "-1; end; " +
+    "return " + functionName + "(" + unpackName + "(" + argumentsName + ",1," +
+    argumentCountName + ")); "
+  );
+
+  for (let index = handlers.length - 1; index > 0; index -= 1) {
+    const swapIndex = random() % (index + 1);
+    [handlers[index], handlers[swapIndex]] = [handlers[swapIndex], handlers[index]];
+  }
+
+  const dispatch = handlers.map((handler, index) =>
+    (index === 0 ? "if " : "elseif ") + handler
   ).join("");
 
   return (
@@ -329,27 +373,12 @@ function makeVmHelper(
     "while " + pcName + "<=#" + codeName + " do " +
     "local " + opcodeName + "=" + codeName + "[" + pcName + "]; " +
     pcName + "=" + pcName + "+1; " +
-    "if " + opcodeName + "==" + OPCODE.PUSH_CONSTANT + " then " +
-    "local " + rightName + "=" + codeName + "[" + pcName + "]; " +
-    pcName + "=" + pcName + "+1; " +
-    topName + "=" + topName + "+1; " +
-    stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; " +
-    branches +
-    "elseif " + opcodeName + "==" + OPCODE.NEGATE + " then " +
-    stackName + "[" + topName + "]=-" + stackName + "[" + topName + "]; " +
-    "elseif " + opcodeName + "==" + OPCODE.NOT + " then " +
-    stackName + "[" + topName + "]=not " + stackName + "[" + topName + "]; " +
-    "elseif " + opcodeName + "==" + OPCODE.CALL + " then " +
-    "local " + argumentCountName + "=" + codeName + "[" + pcName + "]; " +
-    pcName + "=" + pcName + "+1; local " + argumentsName + "={}; " +
-    "for " + argumentIndexName + "=" + argumentCountName + ",1,-1 do " +
-    argumentsName + "[" + argumentIndexName + "]=" + stackName + "[" + topName + "]; " +
-    topName + "=" + topName + "-1; end; " +
-    "return " + functionName + "(" + unpackName + "(" + argumentsName + ",1," + argumentCountName + ")); " +
+    dispatch +
     "else error('Invalid VM opcode',0); end; end; " +
     "return " + stackName + "[" + topName + "]; end; "
   );
 }
+
 function applyEdits(source: string, edits: SourceEdit[]): string {
   const sorted = [...edits].sort((left, right) => right.start - left.start);
   let result = source;
@@ -381,6 +410,7 @@ export function virtualizeConstantExpressions(
     return { code: source, virtualizedExpressions: 0 };
   }
 
+  const opcode = createOpcodeMap((seed ^ 0x6c8e9cf5) >>> 0);
   const offsets = buildLineOffsets(source);
   const edits: SourceEdit[] = [];
   const usedNames = new Set(
@@ -406,7 +436,7 @@ export function virtualizeConstantExpressions(
 
     const instructions: number[] = [];
     const constants: string[] = [];
-    compileExpression(expression, instructions, constants);
+    compileExpression(expression, instructions, constants, opcode);
     let callableArgument = ",nil";
     if (expression.type === "CallExpression") {
       callableArgument = "," + renderCallable(expression.callee);
@@ -428,7 +458,8 @@ export function virtualizeConstantExpressions(
   const helper = makeVmHelper(
     helperName,
     (seed ^ 0x91e10da5) >>> 0,
-    usedNames
+    usedNames,
+    opcode
   );
   const transformed = applyEdits(source, edits);
 

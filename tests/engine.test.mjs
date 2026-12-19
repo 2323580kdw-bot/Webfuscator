@@ -219,7 +219,7 @@ test("CFG flattening leaves commented branches untouched", () => {
   assert.equal(result.code, source);
 });
 
-test("junk optimization emits one temporary local without throwaway tables", () => {
+test("random junk emits varied local-only expressions without throwaway tables", () => {
   const result = obfuscateLuau("print('ok')", {
     seed: 1922,
     renameLocals: false,
@@ -231,7 +231,9 @@ test("junk optimization emits one temporary local without throwaway tables", () 
   });
 
   assert.equal(result.insertedJunkBlocks, 1);
-  assert.equal(result.memeExpressions, 1);
+  assert.equal(result.memeExpressions, 0);
+  assert.ok(result.code.includes("do local "));
+  assert.ok(!result.code.includes("free bobux"));
   assert.ok(!result.code.includes("= { ["));
 });
 
@@ -249,7 +251,7 @@ test("bytecode VM virtualizes simple direct calls and encrypts their string argu
 
   assert.equal(result.virtualizedExpressions, 1);
   assert.ok(result.code.includes("table.unpack"));
-  assert.ok(result.code.includes(",17,1"));
+  assert.match(result.code, /\([A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
   assert.ok(result.code.includes("string.char,table.concat"));
   assert.ok(result.encryptedStrings >= 1);
   assert.ok(!result.code.includes("hello world"));
@@ -287,7 +289,7 @@ test("VM virtualization compiles supported pure expressions into bytecode", () =
   assert.equal(result.virtualizedExpressions, 1);
   assert.ok(result.code.includes("Invalid VM opcode"));
   assert.ok(result.code.includes("return total"));
-  assert.ok(result.code.includes("({1,1,1,2"));
+  assert.match(result.code, /\([A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
 });
 
 test("VM virtualization leaves expressions with calls or identifiers unchanged", () => {
@@ -353,25 +355,22 @@ test("string encryption captures its decoder dependency before string.char is re
   assert.ok(result.code.indexOf("string.char,table.concat") < result.code.indexOf("string.char ="));
 });
 
-test("obfuscates safe integers without putting meme text in numeric expressions", () => {
+test("obfuscates safe integers without adding recognizable meme text", () => {
   const result = obfuscateLuau("-- keep 42 here\nlocal count = 42", {
     seed: 14,
     stringProtection: false
   });
 
   assert.equal(result.obfuscatedNumbers, 1);
-  assert.equal(result.memeExpressions, 1);
-  assert.equal(countOccurrences(result.code, "free bobux no virus") +
-               countOccurrences(result.code, "free bobux no scam") +
-               countOccurrences(result.code, "free deobfuscator real and legit 2022 no virus") +
-               countOccurrences(result.code, "totally legit obfuscator") +
-               countOccurrences(result.code, "free robux generator") +
-               countOccurrences(result.code, "no virus trust me bro"), 1);
+  assert.equal(result.memeExpressions, 0);
+  assert.equal(result.insertedJunkBlocks, 1);
+  assert.ok(!result.code.includes("free bobux"));
+  assert.ok(!result.code.includes("totally legit obfuscator"));
   assert.ok(result.code.includes("-- keep 42 here"));
   assert.ok(!result.code.includes("#(" + "42"));
 });
 
-test("meme decoys can be disabled without disabling numeric obfuscation", () => {
+test("random junk can be disabled without disabling numeric obfuscation", () => {
   const result = obfuscateLuau("local amount = 17", {
     seed: 33,
     memeDecoys: false,
@@ -386,7 +385,7 @@ test("meme decoys can be disabled without disabling numeric obfuscation", () => 
   assert.ok(result.code.includes("local amount ="));
 });
 
-test("uses one unique meme phrase in junk for a short script", () => {
+test("inserts a randomized filler block into a short script", () => {
   const result = obfuscateLuau("local answer = 42\nreturn answer", {
     seed: 15,
     stringProtection: false,
@@ -394,22 +393,15 @@ test("uses one unique meme phrase in junk for a short script", () => {
     renameLocals: false
   });
 
-  assert.equal(result.memeExpressions, 1);
+  assert.equal(result.memeExpressions, 0);
   assert.equal(result.insertedJunkBlocks, 1);
-  const total = [
-    "free bobux no virus",
-    "free bobux no scam",
-    "free deobfuscator real and legit 2022 no virus",
-    "totally legit obfuscator",
-    "free robux generator",
-    "no virus trust me bro"
-  ].reduce((sum, phrase) => sum + countOccurrences(result.code, phrase), 0);
-  assert.equal(total, 1);
+  assert.ok(result.code.includes("do local "));
+  assert.ok(!result.code.includes("free bobux"));
   assert.ok(result.code.indexOf("do local ") < result.code.lastIndexOf("return answer"));
   assert.ok(!result.code.includes("__wf_junk"));
 });
 
-test("uses exactly two unique meme phrases in junk for a long script", () => {
+test("uses two varied filler blocks for a long script", () => {
   const source = "-- " + "x".repeat(13_000) + "\nreturn true";
   const result = obfuscateLuau(source, {
     seed: 151,
@@ -418,20 +410,13 @@ test("uses exactly two unique meme phrases in junk for a long script", () => {
     renameLocals: false
   });
 
-  assert.equal(result.memeExpressions, 2);
+  assert.equal(result.memeExpressions, 0);
   assert.equal(result.insertedJunkBlocks, 2);
-  const total = [
-    "free bobux no virus",
-    "free bobux no scam",
-    "free deobfuscator real and legit 2022 no virus",
-    "totally legit obfuscator",
-    "free robux generator",
-    "no virus trust me bro"
-  ].reduce((sum, phrase) => sum + countOccurrences(result.code, phrase), 0);
-  assert.equal(total, 2);
+  assert.ok(!result.code.includes("free bobux"));
+  assert.ok(!result.code.includes("totally legit obfuscator"));
 });
 
-test("requested junk filler count includes meme blocks without duplicating phrases", () => {
+test("requested junk filler count is preserved without meme strings", () => {
   const result = obfuscateLuau("local value = 7\nreturn value", {
     seed: 16,
     junkBlocks: 4,
@@ -442,8 +427,9 @@ test("requested junk filler count includes meme blocks without duplicating phras
   });
 
   assert.equal(result.insertedJunkBlocks, 4);
-  assert.equal(result.memeExpressions, 1);
+  assert.equal(result.memeExpressions, 0);
   assert.ok(result.code.includes("return value"));
+  assert.ok(!result.code.includes("free bobux"));
 });
 
 test("still inserts ordinary junk when meme decoys are disabled", () => {
@@ -460,7 +446,8 @@ test("still inserts ordinary junk when meme decoys are disabled", () => {
 
   assert.equal(result.insertedJunkBlocks, 2);
   assert.equal(result.memeExpressions, 0);
-  assert.ok(result.code.startsWith("print('done')"));
+  assert.ok(result.code.includes("print('done')"));
+  assert.ok(result.code.includes("do local "));
   assert.ok(!result.code.includes("free bobux"));
 });
 
@@ -480,6 +467,41 @@ test("disabled transformations preserve the input byte-for-byte", () => {
   assert.equal(result.renamedBindings, 0);
   assert.equal(result.protectedStrings, 0);
   assert.equal(result.obfuscatedNumbers, 0);
+});
+
+test("generates randomized local-name lengths", () => {
+  const source = Array.from({ length: 14 }, (_, index) =>
+    "local value" + index + " = " + index
+  ).join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 481516,
+    stringEncryption: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false
+  });
+  const names = [...result.code.matchAll(/local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=/g)]
+    .map(match => match[1]);
+  assert.ok(names.length >= 14);
+  assert.ok(new Set(names.map(name => name.length)).size > 1);
+});
+
+test("VM bytecode and dispatch layout vary with the output seed", () => {
+  const source = 'print("seeded vm")';
+  const options = {
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  };
+  const first = obfuscateLuau(source, { ...options, seed: 101 });
+  const second = obfuscateLuau(source, { ...options, seed: 202 });
+  assert.equal(first.virtualizedExpressions, 1);
+  assert.equal(second.virtualizedExpressions, 1);
+  assert.notEqual(first.code, second.code);
 });
 
 test("rejects invalid Luau instead of returning changed output", () => {

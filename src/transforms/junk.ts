@@ -1,25 +1,21 @@
-import { tokenize, type Program, type ReturnStatement } from "luau-parser";
+import { tokenize, type Program, type Statement } from "luau-parser";
 import { createUniqueNameGenerator } from "./names";
 
 export interface JunkResult {
   code: string;
   insertedBlocks: number;
+  /** Legacy result field; randomized junk no longer inserts meme phrases. */
   memeExpressions: number;
 }
 
-const MEME_STRINGS = [
-  "free bobux no virus",
-  "free bobux no scam",
-  "free deobfuscator real and legit 2022 no virus",
-  "totally legit obfuscator",
-  "free robux generator",
-  "no virus trust me bro"
-] as const;
+type PositionedStatement = Statement & {
+  line: { start: number };
+  column: { start: number };
+};
 
 function randomGenerator(seed: number): () => number {
   let state = seed >>> 0;
   if (state === 0) state = 0x85ebca6b;
-
   return () => {
     state ^= state << 13;
     state ^= state >>> 17;
@@ -28,63 +24,85 @@ function randomGenerator(seed: number): () => number {
   };
 }
 
+function buildLineOffsets(source: string): number[] {
+  const offsets = [0];
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] === "\n") offsets.push(index + 1);
+  }
+  return offsets;
+}
+
 function offsetAt(
-  line: number,
-  column: number,
-  offsets: number[]
+  statement: PositionedStatement,
+  offsets: number[],
+  sourceLength: number
 ): number {
-  const base = offsets[line - 1];
-
-  if (base === undefined || column < 1) {
-    throw new Error("Invalid return-statement source position.");
+  const base = offsets[statement.line.start - 1];
+  if (base === undefined || statement.column.start < 1) {
+    throw new Error("Invalid statement position during junk insertion.");
   }
-
-  return base + column - 1;
-}
-
-function chooseMemeStrings(
-  random: () => number,
-  count: number
-): string[] {
-  const available = [...MEME_STRINGS];
-  const selected: string[] = [];
-
-  for (let index = 0; index < count; index += 1) {
-    const selectedIndex = random() % available.length;
-    selected.push(available.splice(selectedIndex, 1)[0]);
+  const offset = base + statement.column.start - 1;
+  if (offset < 0 || offset > sourceLength) {
+    throw new Error("Statement position is outside the source.");
   }
-
-  return selected;
+  return offset;
 }
 
-function makeMemeBlock(
-  phrase: string,
-  nextName: () => string
-): string {
-  const name = nextName();
-  // Preserve one decoy occurrence without allocating an unused table.
-  return "do local " + name + " = #(" + JSON.stringify(phrase) + ") end";
+function formatInteger(value: number, random: () => number): string {
+  const style = random() % 3;
+  if (style === 0) return "0x" + value.toString(16);
+  if (style === 1) return "(" + value + ".0)";
+  return String(value);
 }
 
+/**
+ * Generates harmless local-only filler. Blocks contain no global calls,
+ * environment access, debugger checks, loops, or externally visible writes.
+ * Multiple arithmetic and boolean shapes avoid a single recognizable template.
+ */
 function makeArithmeticBlock(
   random: () => number,
   nextName: () => string
 ): string {
-  const name = nextName();
-  const value = 1000 + (random() % 1_000_000);
-  const offset = 3 + (random() % 997);
-  const shape = random() % 4;
+  const first = nextName();
+  const second = nextName();
+  const a = 5 + (random() % 4090);
+  const b = 2 + (random() % 125);
+  const c = 17 + (random() % 997);
+  const valueA = formatInteger(a, random);
+  const valueB = formatInteger(b, random);
+  const valueC = formatInteger(c, random);
 
-  const expression = shape === 0
-    ? "((" + value + " + " + offset + ") - " + offset + ")"
-    : shape === 1
-      ? "((" + value + " - " + offset + ") + " + offset + ")"
-      : shape === 2
-        ? "((" + value + " * 2) / 2)"
-        : "(" + value + "^1)";
+  switch (random() % 8) {
+    case 0:
+      return "do local " + first + "=(" + valueA + "+" + valueB + ")-" + valueB + " end";
+    case 1:
+      return "do local " + first + "=(" + valueA + "*" + valueB + ")/" + valueB + " end";
+    case 2:
+      return "do local " + first + "=(" + valueA + "^2)%" + valueC + " end";
+    case 3:
+      return "do local " + first + "=not (" + valueA + "<" + valueB + ") end";
+    case 4:
+      return "do local " + first + "=" + valueA + "; " + first + "=(" + first + "+" + valueB + ")-" + valueB + " end";
+    case 5:
+      return "do local " + first + "," + second + "=" + valueA + "," + valueB +
+        "; " + first + "=" + first + "+" + second +
+        "; " + second + "=" + first + "-" + second + " end";
+    case 6:
+      return "do local " + first + "=" + valueA + "; do local " + second +
+        "=(" + first + "*" + valueB + ")/" + valueB + "; " + first + "=" + second + " end end";
+    default:
+      return "do local " + first + "=(" + valueA + "-" + valueB + ")+(" +
+        valueB + "-" + valueA + ") end";
+  }
+}
 
-  // One local per block; no throwaway table or second temporary local.
-  return "do local " + name + " = " + expression + " end";
+function shuffle<T>(items: T[], random: () => number): T[] {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const swapIndex = random() % (index + 1);
+    [items[index], items[swapIndex]] = [items[swapIndex], items[index]];
+  }
+  return items;
 }
 
 export function insertHarmlessJunk(
@@ -92,12 +110,11 @@ export function insertHarmlessJunk(
   program: Program,
   seed: number,
   requestedBlocks: number,
-  memeDecoys = true
+  randomJunk = true
 ): JunkResult {
   if (!Number.isInteger(requestedBlocks) || requestedBlocks < 0) {
     throw new TypeError("Junk block count must be a non-negative integer.");
   }
-
   if (requestedBlocks > 50) {
     throw new RangeError("Junk block count must not exceed 50.");
   }
@@ -111,60 +128,43 @@ export function insertHarmlessJunk(
   const random = randomGenerator(seed);
   const nextName = createUniqueNameGenerator(random, usedNames);
 
-  // Add one phrase to short scripts and two to substantial scripts.
-  // The limit is based on source size/token count, not literal count.
   const longSource = source.length >= 12_000 || tokens.length >= 1_500;
-  const memeCount = memeDecoys ? (longSource ? 2 : 1) : 0;
-  const count = Math.max(requestedBlocks, memeCount);
-
+  const defaultCount = randomJunk ? (longSource ? 2 : 1) : 0;
+  const count = Math.max(requestedBlocks, defaultCount);
   if (count === 0) {
     return { code: source, insertedBlocks: 0, memeExpressions: 0 };
   }
 
-  const selectedMemes = chooseMemeStrings(random, memeCount);
-  const blocks: string[] = [];
+  const blocks = Array.from({ length: count }, () => makeArithmeticBlock(random, nextName));
+  shuffle(blocks, random);
 
-  for (let index = 0; index < memeCount; index += 1) {
-    blocks.push(makeMemeBlock(selectedMemes[index], nextName));
+  const offsets = buildLineOffsets(source);
+  const statements = program.body.statements as PositionedStatement[];
+  const insertionPoints = statements.map(statement =>
+    offsetAt(statement, offsets, source.length)
+  );
+
+  // Appending is safe only when the program does not end with a return.
+  const lastStatement = statements[statements.length - 1];
+  if (lastStatement?.type !== "ReturnStatement") insertionPoints.push(source.length);
+  if (insertionPoints.length === 0) insertionPoints.push(source.length);
+
+  const insertions = new Map<number, string[]>();
+  for (const block of blocks) {
+    const offset = insertionPoints[random() % insertionPoints.length];
+    const group = insertions.get(offset) ?? [];
+    group.push(block);
+    insertions.set(offset, group);
   }
 
-  while (blocks.length < count) {
-    blocks.push(makeArithmeticBlock(random, nextName));
+  let code = source;
+  const orderedOffsets = [...insertions.keys()].sort((left, right) => right - left);
+  for (const offset of orderedOffsets) {
+    const before = code.slice(0, offset);
+    const after = code.slice(offset);
+    const prefix = before.length > 0 && before[before.length - 1] !== "\n" ? "\n" : "";
+    code = before + prefix + insertions.get(offset)!.join("\n") + "\n" + after;
   }
 
-  const lastStatement =
-    program.body.statements[program.body.statements.length - 1];
-
-  if (lastStatement?.type === "ReturnStatement") {
-    const offsets = [0];
-
-    for (let index = 0; index < source.length; index += 1) {
-      if (source[index] === "\n") offsets.push(index + 1);
-    }
-
-    const position = offsetAt(
-      (lastStatement as ReturnStatement).line.start,
-      (lastStatement as ReturnStatement).column.start,
-      offsets
-    );
-
-    if (position < 0 || position > source.length) {
-      throw new Error("Return-statement position is outside the input.");
-    }
-
-    const insertion = blocks.join("\n") + "\n";
-
-    return {
-      code: source.slice(0, position) + insertion + source.slice(position),
-      insertedBlocks: count,
-      memeExpressions: memeCount
-    };
-  }
-
-  const prefix = source.length === 0 || source.endsWith("\n") ? "" : "\n";
-  return {
-    code: source + prefix + blocks.join("\n") + "\n",
-    insertedBlocks: count,
-    memeExpressions: memeCount
-  };
+  return { code, insertedBlocks: count, memeExpressions: 0 };
 }
