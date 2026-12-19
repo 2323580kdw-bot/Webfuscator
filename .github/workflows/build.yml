@@ -70,7 +70,7 @@ jobs:
 
       - name: Build Rust analyzer to WebAssembly
         run: |
-          wasm-pack build rust-core --target web --release --out-dir ../public/rust-core --out-name webfuscator_core
+          wasm-pack build rust-core --target web --release --out-dir "$GITHUB_WORKSPACE/public/rust-core" --out-name webfuscator_core
           test -s public/rust-core/webfuscator_core.js
           test -s public/rust-core/webfuscator_core_bg.wasm
 
