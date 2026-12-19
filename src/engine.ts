@@ -1,4 +1,4 @@
-import { parse } from "luau-parser";
+import { parseLuau } from "./parser";
 import { renameLocalBindings } from "./transforms/rename-locals";
 import { transformLiterals } from "./transforms/literals";
 import { insertHarmlessJunk } from "./transforms/junk";
@@ -73,7 +73,7 @@ export function obfuscateLuau(
     throw new RangeError("Junk block count must be between 0 and 50.");
   }
 
-  let program = parse(source, { syntax: "luau" });
+  let program = parseLuau(source);
   let code = source;
   let renamedBindings = 0;
   let protectedStrings = 0;
@@ -97,20 +97,20 @@ export function obfuscateLuau(
 
   code = literals.code;
   obfuscatedNumbers = literals.obfuscatedNumbers;
-  program = parse(code, { syntax: "luau" });
+  program = parseLuau(code);
 
   if (options.renameLocals !== false) {
     const renamed = renameLocalBindings(code, program, seed);
     code = renamed.code;
     renamedBindings = renamed.renamedBindings;
-    program = parse(code, { syntax: "luau" });
+    program = parseLuau(code);
   }
 
   if (options.cfgFlattening === true) {
     const cfg = flattenSimpleIfStatements(code, program, seed);
     code = cfg.code;
     flattenedIfStatements = cfg.flattenedIfStatements;
-    program = parse(code, { syntax: "luau" });
+    program = parseLuau(code);
   }
 
   // Experimental bytecode VM: supported pure expressions, lexical value
@@ -119,7 +119,7 @@ export function obfuscateLuau(
     const vm = virtualizeConstantExpressions(code, program, seed, antiTamperEnabled);
     code = vm.code;
     virtualizedExpressions = vm.virtualizedExpressions;
-    program = parse(code, { syntax: "luau" });
+    program = parseLuau(code);
   }
 
   const randomJunkEnabled = options.randomJunk ?? (options.memeDecoys !== false);
@@ -164,7 +164,7 @@ export function obfuscateLuau(
   if (stringEncryptionEnabled) {
     const stringResult = transformLiterals(
       code,
-      parse(code, { syntax: "luau" }),
+      parseLuau(code),
       (seed ^ 0x3a71c92d) >>> 0,
       { strings: true, numbers: false }
     );
@@ -174,7 +174,7 @@ export function obfuscateLuau(
   }
 
   // Fail closed: every generated result must remain syntactically valid Luau.
-  parse(code, { syntax: "luau" });
+  parseLuau(code);
 
   return {
     code,
