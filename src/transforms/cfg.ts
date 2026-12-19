@@ -75,7 +75,8 @@ const SAFE_BRANCH_STATEMENTS = new Set([
   "LocalFunctionStatement",
   "FunctionDeclarationStatement",
   "TypeAliasStatement",
-  "ExportTypeAliasStatement"
+  "ExportTypeAliasStatement",
+  "ReturnStatement"
 ]);
 
 function isFlattenableBlock(block: Block): boolean {
@@ -160,8 +161,9 @@ function flattenIf(
   const dispatchParts = dispatchEntries.map((entry, index) => {
     const body = printBranchStatements(entry.statements);
     const keyword = index === 0 ? "if " : "elseif ";
+    const returnsFromBranch = entry.statements[entry.statements.length - 1]?.type === "ReturnStatement";
     return keyword + stateName + "==" + entry.id + " then " +
-      body + "; " + stateName + "=0 ";
+      body + (returnsFromBranch ? " " : "; " + stateName + "=0 ");
   });
 
   return (
