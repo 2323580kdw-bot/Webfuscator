@@ -66,34 +66,74 @@ function makeArithmeticBlock(
 ): string {
   const first = nextName();
   const second = nextName();
+  const third = nextName();
   const a = 5 + (random() % 4090);
   const b = 2 + (random() % 125);
   const c = 17 + (random() % 997);
-  const valueA = formatInteger(a, random);
-  const valueB = formatInteger(b, random);
-  const valueC = formatInteger(c, random);
+  const d = 101 + (random() % 2047);
+  const A = formatInteger(a, random);
+  const B = formatInteger(b, random);
+  const C = formatInteger(c, random);
+  const D = formatInteger(d, random);
+  const s1 = '"n' + (random() % 100000).toString(36) + '"';
+  const s2 = '"v' + (random() % 100000).toString(36) + '"';
 
-  switch (random() % 8) {
+  switch (random() % 20) {
     case 0:
-      return "do local " + first + "=(" + valueA + "+" + valueB + ")-" + valueB + " end";
+      return "do local " + first + "=(" + A + "+" + B + ")-" + B + " end";
     case 1:
-      return "do local " + first + "=(" + valueA + "*" + valueB + ")/" + valueB + " end";
+      return "do local " + first + "=(" + A + "*" + B + ")/" + B + " end";
     case 2:
-      return "do local " + first + "=(" + valueA + "^2)%" + valueC + " end";
+      return "do local " + first + "=(" + A + "^2)%" + C + " end";
     case 3:
-      return "do local " + first + "=not (" + valueA + "<" + valueB + ") end";
+      return "do local " + first + "=not (" + A + "<" + B + ") end";
     case 4:
-      return "do local " + first + "=" + valueA + "; " + first + "=(" + first + "+" + valueB + ")-" + valueB + " end";
+      return "do local " + first + "=" + A + "; " + first + "=(" + first + "+" + B + ")-" + B + " end";
     case 5:
-      return "do local " + first + "," + second + "=" + valueA + "," + valueB +
+      return "do local " + first + "," + second + "=" + A + "," + B +
         "; " + first + "=" + first + "+" + second +
         "; " + second + "=" + first + "-" + second + " end";
     case 6:
-      return "do local " + first + "=" + valueA + "; do local " + second +
-        "=(" + first + "*" + valueB + ")/" + valueB + "; " + first + "=" + second + " end end";
+      return "do local " + first + "=" + A + "; do local " + second +
+        "=(" + first + "*" + B + ")/" + B + "; " + first + "=" + second + " end end";
+    case 7:
+      return "do local " + first + "=(" + A + "-" + B + ")+(" + B + "-" + A + ") end";
+    case 8:
+      return "do local " + first + "=(" + A + "//" + B + ")*" + B + "+(" + A + "%" + B + ") end";
+    case 9:
+      return "do local " + first + "=((" + A + "<" + B + ")==(" + C + ">" + D + ")) end";
+    case 10:
+      return "do local " + first + "=not ((" + A + "~=" + B + ") and (" + C + "==" + D + ")) end";
+    case 11:
+      return "do local " + first + "={" + A + "," + B + "," + C + "}; " +
+        first + "[1]=" + first + "[2]; local " + second + "=" + first + "[1] end";
+    case 12:
+      return "do local " + first + "={[" + A + "]=" + B + "}; local " +
+        second + "=" + first + "[" + A + "] end";
+    case 13:
+      return "do local function " + first + "(v) return (v+" + B + ")-" + B +
+        " end; local " + second + "=" + first + "(" + A + ") end";
+    case 14:
+      return "do local function " + first + "(v,w) return (v*w)/w end; local " +
+        second + "=" + first + "(" + A + "," + B + ") end";
+    case 15:
+      return "do local " + first + "=" + A + "; if " + first + ">" + B +
+        " then " + first + "=" + first + "-" + B + " else " + first + "=" +
+        first + "+" + B + " end end";
+    case 16:
+      return "do local " + first + "=" + A + "; do local " + second + "=" + B +
+        "; " + first + "=(" + first + "+" + second + ")-" + second + " end end";
+    case 17:
+      return "do local " + first + "=(" + s1 + ".." + s2 + "); local " +
+        second + "=#" + first + " end";
+    case 18:
+      return "do local " + first + "," + second + "," + third + "=" + A + "," +
+        B + "," + C + "; " + first + "," + second + "=" + second + "," + first +
+        "; " + third + "=" + third + "+" + first + " end";
     default:
-      return "do local " + first + "=(" + valueA + "-" + valueB + ")+(" +
-        valueB + "-" + valueA + ") end";
+      return "do local " + first + "=((" + A + "+" + B + ")*(" + C + "+" + D +
+        "))-((" + A + "*" + C + ")+(" + A + "*" + D + ")+(" + B + "*" + C +
+        ")+(" + B + "*" + D + ")) end";
   }
 }
 
@@ -114,8 +154,8 @@ export function calculateJunkBlockCount(
     throw new RangeError("Junk block count must be between 0 and 50.");
   }
   const tokens = tokenize(source);
-  const longSource = source.length >= 12_000 || tokens.length >= 1_500;
-  const defaultCount = randomJunk ? (longSource ? 2 : 1) : 0;
+  const complexity = Math.max(Math.floor(source.length / 6_000), Math.floor(tokens.length / 700));
+  const defaultCount = randomJunk ? Math.min(20, 3 + complexity) : 0;
   return Math.max(requestedBlocks, defaultCount);
 }
 
@@ -143,8 +183,8 @@ export function insertHarmlessJunk(
   const random = randomGenerator(seed);
   const nextName = createUniqueNameGenerator(random, usedNames);
 
-  const longSource = source.length >= 12_000 || tokens.length >= 1_500;
-  const defaultCount = randomJunk ? (longSource ? 2 : 1) : 0;
+  const complexity = Math.max(Math.floor(source.length / 6_000), Math.floor(tokens.length / 700));
+  const defaultCount = randomJunk ? Math.min(20, 3 + complexity) : 0;
   const count = rustGeneratedBlocks !== undefined
     ? rustGeneratedBlocks.length
     : Math.max(requestedBlocks, defaultCount);
