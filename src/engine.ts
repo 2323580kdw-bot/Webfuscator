@@ -3,6 +3,7 @@ import { renameLocalBindings } from "./transforms/rename-locals";
 import { transformLiterals } from "./transforms/literals";
 import { insertHarmlessJunk } from "./transforms/junk";
 import { injectAntiTamperGuard, injectHookDetectionGuard } from "./transforms/anti-tamper";
+import { virtualizeConstantExpressions } from "./transforms/vm";
 
 export interface ObfuscationOptions {
   renameLocals?: boolean;
@@ -12,6 +13,7 @@ export interface ObfuscationOptions {
   junkBlocks?: number;
   antiTamper?: boolean;
   hookDetection?: boolean;
+  vmVirtualization?: boolean;
   seed?: number;
 }
 
@@ -24,6 +26,7 @@ export interface ObfuscationResult {
   insertedJunkBlocks: number;
   antiTamperApplied: boolean;
   hookDetectionApplied: boolean;
+  virtualizedExpressions: number;
 }
 
 function createSeed(): number {
@@ -58,6 +61,7 @@ export function obfuscateLuau(
   let insertedJunkBlocks = 0;
   let antiTamperApplied = false;
   let hookDetectionApplied = false;
+  let virtualizedExpressions = 0;
 
   // Literal rewriting runs against original scopes, before local renaming.
   // Number expressions are independent from meme/junk generation.
@@ -80,6 +84,15 @@ export function obfuscateLuau(
 
   // Meme phrases are emitted only as part of junk, even when the requested
   // filler count is zero. Short scripts receive one phrase; long scripts two.
+  // Experimental AST-to-bytecode pass. Only supported pure expressions are
+  // virtualized; global calls and unsupported syntax remain ordinary Luau.
+  if (options.vmVirtualization === true) {
+    const vm = virtualizeConstantExpressions(code, program, seed);
+    code = vm.code;
+    virtualizedExpressions = vm.virtualizedExpressions;
+    program = parse(code, { syntax: "luau" });
+  }
+
   if (junkBlocks > 0 || options.memeDecoys !== false) {
     const junk = insertHarmlessJunk(
       code,
@@ -118,6 +131,7 @@ export function obfuscateLuau(
     memeExpressions,
     insertedJunkBlocks,
     antiTamperApplied,
-    hookDetectionApplied
+    hookDetectionApplied,
+    virtualizedExpressions
   };
 }
