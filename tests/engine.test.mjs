@@ -141,6 +141,81 @@ test("protects strings safely inside print calls and Lua call-sugar syntax", () 
   assert.ok(!result.code.includes("warnstring.char"));
 });
 
+test("CFG flattening converts simple top-level call-only branches", () => {
+  const result = obfuscateLuau([
+    "if ready then",
+    "  startRound()",
+    "else",
+    "  stopRound()",
+    "end"
+  ].join("\n"), {
+    seed: 1919,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    cfgFlattening: true
+  });
+
+  assert.equal(result.flattenedIfStatements, 1);
+  assert.ok(result.code.includes("repeat"));
+  assert.ok(result.code.includes("startRound()"));
+  assert.ok(result.code.includes("stopRound()"));
+  assert.ok(!result.code.includes("if ready then"));
+});
+
+test("CFG flattening skips branches with local declarations or control flow", () => {
+  const source = "if ready then local value = 1 else return end";
+  const result = obfuscateLuau(source, {
+    seed: 1920,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    cfgFlattening: true
+  });
+
+  assert.equal(result.flattenedIfStatements, 0);
+  assert.equal(result.code, source);
+});
+
+test("CFG flattening leaves commented branches untouched", () => {
+  const source = "if ready then -- keep this comment\n startRound() else stopRound() end";
+  const result = obfuscateLuau(source, {
+    seed: 1921,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: false,
+    antiTamper: false,
+    hookDetection: false,
+    cfgFlattening: true
+  });
+
+  assert.equal(result.flattenedIfStatements, 0);
+  assert.equal(result.code, source);
+});
+
+test("junk optimization emits one temporary local without throwaway tables", () => {
+  const result = obfuscateLuau("print('ok')", {
+    seed: 1922,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    memeDecoys: true,
+    antiTamper: false,
+    hookDetection: false
+  });
+
+  assert.equal(result.insertedJunkBlocks, 1);
+  assert.equal(result.memeExpressions, 1);
+  assert.ok(!result.code.includes("= { ["));
+});
+
 test("VM virtualization compiles supported pure expressions into bytecode", () => {
   const result = obfuscateLuau("local total = (10 + 2) * 3\nreturn total", {
     seed: 1818,
