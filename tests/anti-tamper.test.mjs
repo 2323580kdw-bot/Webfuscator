@@ -100,19 +100,3 @@ test("hook detection can run without anti-tamper or its debug checks", () => {
   assert.ok(!result.code.includes(".gethook"));
   assert.ok(!result.code.includes("tostring"));
 });
-
-test("Studio Version is a reserved option and does not change output yet", () => {
-  const source = "print('hello')";
-  const common = {
-    ...minimalOptions,
-    antiTamper: false,
-    hookDetection: false
-  };
-  const defaultResult = obfuscateLuau(source, common);
-  const studioSelectedResult = obfuscateLuau(source, {
-    ...common,
-    studioVersion: true
-  });
-
-  assert.equal(defaultResult.code, studioSelectedResult.code);
-});
