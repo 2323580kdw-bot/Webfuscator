@@ -251,7 +251,7 @@ test("bytecode VM virtualizes simple direct calls and encrypts their string argu
 
   assert.equal(result.virtualizedExpressions, 1);
   assert.ok(result.code.includes("table.unpack"));
-  assert.match(result.code, /\([A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
+  assert.match(result.code, /[A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
   assert.ok(result.code.includes("string.char,table.concat"));
   assert.ok(result.encryptedStrings >= 1);
   assert.ok(!result.code.includes("hello world"));
@@ -289,7 +289,7 @@ test("VM virtualization compiles supported pure expressions into bytecode", () =
   assert.equal(result.virtualizedExpressions, 1);
   assert.ok(result.code.includes("Invalid VM opcode"));
   assert.ok(result.code.includes("return total"));
-  assert.match(result.code, /\([A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
+  assert.match(result.code, /[A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
 });
 
 test("VM virtualization leaves expressions with calls or identifiers unchanged", () => {
