@@ -14,6 +14,7 @@ export interface ObfuscationOptions {
   junkBlocks?: number;
   antiTamper?: boolean;
   hookDetection?: boolean;
+  debugDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
   seed?: number;
@@ -28,6 +29,7 @@ export interface ObfuscationResult {
   insertedJunkBlocks: number;
   antiTamperApplied: boolean;
   hookDetectionApplied: boolean;
+  debugDetectionApplied: boolean;
   virtualizedExpressions: number;
   flattenedIfStatements: number;
 }
@@ -64,6 +66,7 @@ export function obfuscateLuau(
   let insertedJunkBlocks = 0;
   let antiTamperApplied = false;
   let hookDetectionApplied = false;
+  let debugDetectionApplied = false;
   let virtualizedExpressions = 0;
   let flattenedIfStatements = 0;
 
@@ -117,17 +120,20 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Install both checks as one shared runtime block.
+  // Install enabled checks as one shared runtime block.
   const antiTamperEnabled = options.antiTamper !== false;
   const hookDetectionEnabled = options.hookDetection !== false;
-  if (antiTamperEnabled || hookDetectionEnabled) {
+  const debugDetectionEnabled = options.debugDetection !== false;
+  if (antiTamperEnabled || hookDetectionEnabled || debugDetectionEnabled) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
       antiTamper: antiTamperEnabled,
-      hookDetection: hookDetectionEnabled
+      hookDetection: hookDetectionEnabled,
+      debugDetection: debugDetectionEnabled
     });
     code = guarded.code;
     antiTamperApplied = guarded.antiTamperApplied;
     hookDetectionApplied = guarded.hookDetectionApplied;
+    debugDetectionApplied = guarded.debugDetectionApplied;
   }
 
   // Fail closed: every generated result must remain syntactically valid Luau.
@@ -142,6 +148,7 @@ export function obfuscateLuau(
     insertedJunkBlocks,
     antiTamperApplied,
     hookDetectionApplied,
+    debugDetectionApplied,
     virtualizedExpressions,
     flattenedIfStatements
   };
