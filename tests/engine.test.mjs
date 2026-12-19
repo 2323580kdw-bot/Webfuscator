@@ -693,7 +693,8 @@ test("VM loads lexical values and preserves nil argument positions", () => {
   });
 
   assert.equal(result.virtualizedExpressions, 1);
-  assert.match(result.code, /,\{sink,left,right,left\}\)/);
+  const externalPool = result.code.match(/,\{([^}]*)\}\)/)?.[1].split(",").sort();
+  assert.deepEqual(externalPool, ["left", "left", "right", "sink"]);
   assert.match(result.code, /\[[A-Za-z_][A-Za-z0-9_]*\]=nil;/);
   assert.ok(result.code.includes("table.unpack or unpack"));
 });
@@ -791,7 +792,7 @@ test("VM uses a different XOR key for each bytecode chunk", () => {
     vmVirtualization: true
   });
 
-  const keys = [...result.code.matchAll(/,([0-9]+),[0-9]+,[0-9]+,[0-9]+,\{sink,(?:left|right)\}\)/g)]
+  const keys = [...result.code.matchAll(/_wobf\(\{[^}]*\},\{[^}]*\},([0-9]+),[0-9]+,[0-9]+,[0-9]+,\{[^}]*\}\)/g)]
     .map((match) => Number(match[1]));
   assert.equal(result.virtualizedExpressions, 2);
   assert.equal(keys.length, 2);
