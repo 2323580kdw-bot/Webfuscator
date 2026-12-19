@@ -29,6 +29,7 @@ test("anti-tamper can be disabled without changing other output", () => {
   });
 
   assert.equal(result.antiTamperApplied, false);
+  assert.equal(result.hookDetectionApplied, false);
   assert.equal(result.code, source);
 });
 
@@ -36,6 +37,31 @@ test("empty and comment-only files do not receive a runtime guard", () => {
   for (const source of ["", "-- only a comment", "--!strict\n-- no statements"]) {
     const result = obfuscateLuau(source, minimalOptions);
     assert.equal(result.antiTamperApplied, false);
+    assert.equal(result.hookDetectionApplied, false);
     assert.equal(result.code, source);
   }
+});
+
+test("hook environment detection is enabled by default", () => {
+  const result = obfuscateLuau("print('hello')", minimalOptions);
+
+  assert.equal(result.hookDetectionApplied, true);
+  assert.ok(result.code.includes("getgenv"));
+  assert.ok(result.code.includes("hookfunction"));
+  assert.ok(result.code.includes("hookmetamethod"));
+  assert.ok(result.code.includes("Nice try."));
+  assert.ok(result.code.indexOf("Nice try.") < result.code.indexOf("print('hello')"));
+});
+
+test("hook environment detection can be disabled independently", () => {
+  const result = obfuscateLuau("print('hello')", {
+    ...minimalOptions,
+    hookDetection: false
+  });
+
+  assert.equal(result.hookDetectionApplied, false);
+  assert.ok(result.code.includes("Nice try."));
+  assert.ok(result.code.includes("GetService(\"RunService\")"));
+  assert.ok(!result.code.includes("getgenv"));
+  assert.ok(!result.code.includes("hookfunction"));
 });
