@@ -10,25 +10,31 @@ const minimalOptions = {
   memeDecoys: false
 };
 
-test("anti-tamper guard is enabled by default and inserted before user code", () => {
+test("anti-tamper is enabled by default and includes debug environment checks", () => {
   const result = obfuscateLuau("--!strict\nprint('hello')", minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
-  assert.equal(result.debugDetectionApplied, false);
+  assert.equal(result.debugDetectionApplied, true);
   assert.ok(result.code.startsWith("--!strict\n"));
   assert.ok(result.code.includes("Nice try."));
   assert.ok(result.code.includes('GetService("RunService")'));
+  assert.ok(result.code.includes(".gethook"));
+  assert.ok(result.code.includes(".getinfo"));
+  assert.ok(result.code.includes(".getconstant"));
+  assert.ok(result.code.includes(".getprotos"));
+  assert.ok(result.code.includes(".getconstants"));
+  assert.ok(result.code.includes(".dump"));
+  assert.ok(result.code.includes("tostring"));
   assert.ok(result.code.indexOf("do local ") > result.code.indexOf("--!strict"));
   assert.ok(result.code.indexOf("print('hello')") > result.code.indexOf("Nice try."));
 });
 
-test("anti-tamper can be disabled without changing other output", () => {
+test("anti-tamper can be disabled and removes its debug checks", () => {
   const source = "--!strict\nprint('hello')";
   const result = obfuscateLuau(source, {
     ...minimalOptions,
     antiTamper: false,
-    hookDetection: false,
-    debugDetection: false
+    hookDetection: false
   });
 
   assert.equal(result.antiTamperApplied, false);
@@ -54,7 +60,7 @@ test("hook environment detection is enabled by default", () => {
   assert.ok(result.code.includes("getgenv"));
   assert.ok(result.code.includes("hookfunction"));
   assert.ok(result.code.includes("hookmetamethod"));
-  assert.ok(result.code.includes('["hookfunction"]'));
+  assert.ok(result.code.includes('[\"hookfunction\"]'));
   assert.ok(result.code.includes("getfenv"));
   assert.ok(result.code.includes(",0)"));
   assert.ok(result.code.includes(",1)"));
@@ -64,59 +70,33 @@ test("hook environment detection is enabled by default", () => {
   assert.equal((result.code.match(/do local /g) ?? []).length, 1);
 });
 
-test("hook environment detection can be disabled independently", () => {
+test("hook detection can be disabled independently while anti-tamper debug checks remain", () => {
   const result = obfuscateLuau("print('hello')", {
     ...minimalOptions,
     hookDetection: false
   });
 
   assert.equal(result.hookDetectionApplied, false);
+  assert.equal(result.debugDetectionApplied, true);
   assert.ok(result.code.includes("Nice try."));
-  assert.ok(result.code.includes("GetService(\"RunService\")"));
+  assert.ok(result.code.includes('GetService("RunService")'));
+  assert.ok(result.code.includes(".gethook"));
+  assert.ok(result.code.includes("tostring"));
   assert.ok(!result.code.includes("getgenv"));
   assert.ok(!result.code.includes("hookfunction"));
 });
 
-test("debug environment detection includes the requested runtime probes", () => {
-  const result = obfuscateLuau("print('hello')", {
-    ...minimalOptions,
-    debugDetection: true
-  });
-
-  assert.equal(result.debugDetectionApplied, true);
-  assert.ok(result.code.includes(".gethook"));
-  assert.ok(result.code.includes(".getinfo"));
-  assert.ok(result.code.includes(".getconstant"));
-  assert.ok(result.code.includes(".getprotos"));
-  assert.ok(result.code.includes(".getconstants"));
-  assert.ok(result.code.includes(".dump"));
-  assert.ok(result.code.includes("tostring"));
-  assert.ok(result.code.includes("Nice try."));
-});
-
-test("debug environment detection can be disabled independently", () => {
-  const result = obfuscateLuau("print('hello')", {
-    ...minimalOptions,
-    debugDetection: false,
-    antiTamper: false,
-    hookDetection: false
-  });
-
-  assert.equal(result.debugDetectionApplied, false);
-  assert.equal(result.code, "print('hello')");
-});
-
-test("debug detection can run without the other guard checks", () => {
+test("hook detection can run without anti-tamper or its debug checks", () => {
   const result = obfuscateLuau("print('hello')", {
     ...minimalOptions,
     antiTamper: false,
-    hookDetection: false,
-    debugDetection: true
+    hookDetection: true
   });
 
   assert.equal(result.antiTamperApplied, false);
-  assert.equal(result.hookDetectionApplied, false);
-  assert.equal(result.debugDetectionApplied, true);
-  assert.ok(result.code.includes(".gethook"));
-  assert.ok(result.code.includes("tostring"));
+  assert.equal(result.hookDetectionApplied, true);
+  assert.equal(result.debugDetectionApplied, false);
+  assert.ok(result.code.includes("hookfunction"));
+  assert.ok(!result.code.includes(".gethook"));
+  assert.ok(!result.code.includes("tostring"));
 });
