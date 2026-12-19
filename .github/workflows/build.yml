@@ -100,9 +100,13 @@ jobs:
           test -s public/rust-core/webfuscator_core.js
           test -s public/rust-core/webfuscator_core_bg.wasm
 
+      - name: Stage Rust WASM assets
+        if: github.event_name == 'push'
+        run: git add -f public/rust-core/webfuscator_core.js public/rust-core/webfuscator_core_bg.wasm
+
       - name: Commit generated files
         if: github.event_name == 'push'
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "Build Webfuscator browser and Luau WASM assets"
-          file_pattern: public/app.js public/luau_core.js public/luau_core.wasm public/rust-core/webfuscator_core.js public/rust-core/webfuscator_core_bg.wasm
+          file_pattern: public/app.js public/luau_core.js public/luau_core.wasm
