@@ -280,14 +280,14 @@ function compileExpression(
         "<": opcode.LESS_THAN, "<=": opcode.LESS_OR_EQUAL,
         ">": opcode.GREATER_THAN, ">=": opcode.GREATER_OR_EQUAL
       };
-      const opcode = opcodeByOperator[expression.operator];
-      if (opcode === undefined) throw new Error("Unsupported operator reached the VM compiler.");
-      instructions.push(opcode);
+      const operationCode = opcodeByOperator[expression.operator];
+      if (operationCode === undefined) throw new Error("Unsupported operator reached the VM compiler.");
+      instructions.push(operationCode);
       return;
     }
     case "CallExpression": {
       for (const argument of expression.arguments) {
-        compileExpression(argument, instructions, constants);
+        compileExpression(argument, instructions, constants, opcode);
       }
       instructions.push(opcode.CALL, expression.arguments.length);
       return;
