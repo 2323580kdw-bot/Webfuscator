@@ -13,10 +13,19 @@ export interface AntiTamperResult {
   applied: boolean;
 }
 
+export interface RuntimeProtectionResult extends AntiTamperResult {
+  antiTamperApplied: boolean;
+  hookDetectionApplied: boolean;
+}
+
+export interface RuntimeProtectionOptions {
+  antiTamper?: boolean;
+  hookDetection?: boolean;
+}
+
 function makeRandom(seed: number): () => number {
   let state = seed >>> 0;
   if (state === 0) state = 0x6d2b79f5;
-
   return () => {
     state ^= state << 13;
     state ^= state >>> 17;
@@ -27,18 +36,15 @@ function makeRandom(seed: number): () => number {
 
 function buildLineOffsets(source: string): number[] {
   const offsets = [0];
-
   for (let index = 0; index < source.length; index += 1) {
     if (source[index] === "\n") offsets.push(index + 1);
   }
-
   return offsets;
 }
 
 function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number | null {
   const firstToken = tokens.find((token) => token.type !== "EOF");
   if (!firstToken) return null;
-
   const line = firstToken.line?.start;
   const column = firstToken.column?.start;
   const lineOffsets = buildLineOffsets(source);
@@ -50,34 +56,48 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
     !Number.isInteger(column) ||
     column < 1
   ) {
-    throw new Error("Could not locate the first Luau token for anti-tamper insertion.");
+    throw new Error("Could not locate the first Luau token for runtime guard insertion.");
   }
 
   const offset = lineOffset + column - 1;
-
   if (offset < 0 || offset > source.length) {
-    throw new Error("Anti-tamper insertion position is outside the input.");
+    throw new Error("Runtime guard insertion position is outside the input.");
   }
-
   return offset;
 }
 
 /**
- * Adds a small Roblox-runtime sanity guard before the user's first statement.
- *
- * This detects missing or replaced core APIs and an invalid Roblox runtime
- * context. It is not cryptographic source integrity and does not attempt to
- * block debuggers or analysis tools.
+ * Inserts one shared runtime guard. These checks are heuristics, not trusted
+ * attestation. If a modified runtime removes an indicator from every
+ * environment visible to the script, client code cannot prove it existed.
+ * No debugger, inspection tool, or runtime API is disabled or modified.
  */
-export function injectAntiTamperGuard(
+export function injectRuntimeProtectionGuard(
   source: string,
-  seed: number
-): AntiTamperResult {
+  seed: number,
+  options: RuntimeProtectionOptions = {}
+): RuntimeProtectionResult {
+  const antiTamperEnabled = options.antiTamper === true;
+  const hookDetectionEnabled = options.hookDetection === true;
+
+  if (!antiTamperEnabled && !hookDetectionEnabled) {
+    return {
+      code: source,
+      applied: false,
+      antiTamperApplied: false,
+      hookDetectionApplied: false
+    };
+  }
+
   const tokens = tokenize(source) as PositionedToken[];
   const insertionOffset = findFirstCodeOffset(source, tokens);
-
   if (insertionOffset === null) {
-    return { code: source, applied: false };
+    return {
+      code: source,
+      applied: false,
+      antiTamperApplied: false,
+      hookDetectionApplied: false
+    };
   }
 
   const usedNames = new Set(
@@ -85,163 +105,106 @@ export function injectAntiTamperGuard(
       .filter((token) => token.type === "Identifier" && typeof token.value === "string")
       .map((token) => token.value as string)
   );
+  const nextName = createUniqueNameGenerator(
+    makeRandom((seed ^ 0x71c3a5d9) >>> 0),
+    usedNames
+  );
 
-  const random = makeRandom((seed ^ 0xa511e9b3) >>> 0);
-  const nextName = createUniqueNameGenerator(random, usedNames);
   const [
-    typeName,
-    typeofName,
-    pcallName,
-    printName,
-    gameName,
-    workspaceName,
-    taskName,
-    stringName,
-    tableName,
-    mathName,
-    okName,
-    validName
-  ] = Array.from({ length: 12 }, () => nextName());
+    typeName, typeofName, pcallName, printName, gameName, workspaceName,
+    taskName, stringName, tableName, mathName, getfenvName, globalName,
+    hasIndicatorName, foundName, probeOkName, probeEnvName,
+    secondProbeOkName, secondProbeEnvName, coreOkName, coreValidName
+  ] = Array.from({ length: 20 }, () => nextName());
 
-  const checks = [
-    `${typeName}(${typeName}) == "function"`,
-    `${typeName}(${typeofName}) == "function"`,
-    `${typeName}(${pcallName}) == "function"`,
-    `${typeName}(${printName}) == "function"`,
-    `${typeofName}(${gameName}) == "Instance"`,
-    `${typeofName}(${workspaceName}) == "Instance"`,
-    `${typeName}(${taskName}) == "table"`,
-    `${typeName}(${stringName}) == "table"`,
-    `${typeName}(${tableName}) == "table"`,
-    `${typeName}(${mathName}) == "table"`,
-    `${typeName}(${taskName}.wait) == "function"`,
-    `${typeName}(${stringName}.char) == "function"`,
-    `${typeName}(${tableName}.insert) == "function"`,
-    `${typeName}(${mathName}.floor) == "function"`,
-    `${typeofName}(${gameName}:GetService("RunService")) == "Instance"`
-  ].join(" and ");
-
-  const guard =
+  const parts: string[] = [
     "do local " +
     [
-      typeName,
-      typeofName,
-      pcallName,
-      printName,
-      gameName,
-      workspaceName,
-      taskName,
-      stringName,
-      tableName,
-      mathName
+      typeName, typeofName, pcallName, printName, gameName, workspaceName,
+      taskName, stringName, tableName, mathName, getfenvName, globalName
     ].join(",") +
-    " = type,typeof,pcall,print,game,workspace,task,string,table,math; local " +
-    okName +
-    "," +
-    validName +
-    " = " +
-    pcallName +
-    "(function() return " +
-    checks +
-    " end); if not " +
-    okName +
-    " or not " +
-    validName +
-    " then if " +
-    pcallName +
-    " then " +
-    pcallName +
-    "(" +
-    printName +
-    ',"Nice try.") end; return end end;';
+    " = type,typeof,pcall,print,game,workspace,task,string,table,math,getfenv,_G; "
+  ];
+
+  if (antiTamperEnabled) {
+    const checks = [
+      typeName + "(" + typeName + ') == "function"',
+      typeName + "(" + typeofName + ') == "function"',
+      typeName + "(" + pcallName + ') == "function"',
+      typeName + "(" + printName + ') == "function"',
+      typeofName + "(" + gameName + ') == "Instance"',
+      typeofName + "(" + workspaceName + ') == "Instance"',
+      typeName + "(" + taskName + ') == "table"',
+      typeName + "(" + stringName + ') == "table"',
+      typeName + "(" + tableName + ') == "table"',
+      typeName + "(" + mathName + ') == "table"',
+      typeName + "(" + taskName + ".wait) == "function"',
+      typeName + "(" + stringName + ".char) == "function"',
+      typeName + "(" + tableName + ".insert) == "function"',
+      typeName + "(" + mathName + ".floor) == "function"',
+      typeofName + "(" + gameName + ':GetService("RunService")) == "Instance"'
+    ].join(" and ");
+
+    parts.push(
+      "local " + coreOkName + "," + coreValidName + " = " +
+      pcallName + "(function() return " + checks + " end); " +
+      "if not " + coreOkName + " or not " + coreValidName + " then " +
+      pcallName + "(" + printName + ',"Nice try."); return end; '
+    );
+  }
+
+  if (hookDetectionEnabled) {
+    const indicators = [
+      "getgenv", "hookfunction", "hookmetamethod",
+      "getrawmetatable", "newcclosure", "checkcaller"
+    ];
+    const probe = indicators
+      .map((name) => probeEnvName + "[" + JSON.stringify(name) + "] ~= nil")
+      .join(" or ");
+
+    parts.push(
+      "local function " + hasIndicatorName + "(" + probeEnvName + ") " +
+      "if " + typeName + "(" + probeEnvName + ') ~= "table" then return false end; ' +
+      "return " + probe + " end; " +
+      "local " + foundName + " = " + hasIndicatorName + "(" + globalName + "); " +
+      "if " + typeName + "(" + getfenvName + ') == "function" then ' +
+      "local " + probeOkName + "," + probeEnvName + " = " +
+      pcallName + "(" + getfenvName + ",0); " +
+      "if " + probeOkName + " and " + hasIndicatorName + "(" + probeEnvName + ") then " +
+      foundName + " = true end; " +
+      "local " + secondProbeOkName + "," + secondProbeEnvName + " = " +
+      pcallName + "(" + getfenvName + ",1); " +
+      "if " + secondProbeOkName + " and " + hasIndicatorName + "(" + secondProbeEnvName + ") then " +
+      foundName + " = true end; end; " +
+      "if " + foundName + " then " + pcallName + "(" + printName +
+      ',"Nice try."); return end; '
+    );
+  }
+
+  parts.push("end;");
+  const guard = parts.join("");
 
   return {
-    code:
-      source.slice(0, insertionOffset) +
-      guard +
-      source.slice(insertionOffset),
-    applied: true
+    code: source.slice(0, insertionOffset) + guard + source.slice(insertionOffset),
+    applied: true,
+    antiTamperApplied: antiTamperEnabled,
+    hookDetectionApplied: hookDetectionEnabled
   };
 }
 
+// Keep the old single-check API available to existing imports.
+export function injectAntiTamperGuard(source: string, seed: number): AntiTamperResult {
+  const result = injectRuntimeProtectionGuard(source, seed, {
+    antiTamper: true,
+    hookDetection: false
+  });
+  return { code: result.code, applied: result.antiTamperApplied };
+}
 
-/**
- * Detects common injected runtime APIs associated with function/metamethod
- * hooking. Presence is only a heuristic: it cannot prove that a hook exists,
- * and it does not identify every possible hook implementation.
- */
-export function injectHookDetectionGuard(
-  source: string,
-  seed: number
-): AntiTamperResult {
-  const tokens = tokenize(source) as PositionedToken[];
-  const insertionOffset = findFirstCodeOffset(source, tokens);
-
-  if (insertionOffset === null) {
-    return { code: source, applied: false };
-  }
-
-  const usedNames = new Set(
-    tokens
-      .filter((token) => token.type === "Identifier" && typeof token.value === "string")
-      .map((token) => token.value as string)
-  );
-
-  const random = makeRandom((seed ^ 0x63d83595) >>> 0);
-  const nextName = createUniqueNameGenerator(random, usedNames);
-  const [typeName, pcallName, printName, envName, okName, detectedName] =
-    Array.from({ length: 6 }, () => nextName());
-
-  // Read the global table directly instead of calling rawget. This avoids
-  // invoking a user-installed rawget wrapper just because this detector runs.
-  // It remains a heuristic for modified environments, not proof of a function hook.
-  const indicators = [
-    "getgenv",
-    "hookfunction",
-    "hookmetamethod",
-    "getrawmetatable",
-    "newcclosure",
-    "checkcaller"
-  ];
-
-  const probe = indicators
-    .map((name) => `${envName}[${JSON.stringify(name)}] ~= nil`)
-    .join(" or ");
-
-  const guard =
-    "do local " +
-    [typeName, pcallName, printName, envName].join(",") +
-    " = type,pcall,print,_G; local " +
-    okName +
-    "," +
-    detectedName +
-    " = " +
-    pcallName +
-    "(function() return " +
-    typeName +
-    "(" +
-    envName +
-    ') == "table" and (' +
-    probe +
-    ") end); if not " +
-    okName +
-    " then " +
-    pcallName +
-    "(" +
-    printName +
-    ',"Nice try."); return end; if ' +
-    detectedName +
-    " then " +
-    pcallName +
-    "(" +
-    printName +
-    ',"Nice try."); return end end;';
-
-  return {
-    code:
-      source.slice(0, insertionOffset) +
-      guard +
-      source.slice(insertionOffset),
-    applied: true
-  };
+export function injectHookDetectionGuard(source: string, seed: number): AntiTamperResult {
+  const result = injectRuntimeProtectionGuard(source, seed, {
+    antiTamper: false,
+    hookDetection: true
+  });
+  return { code: result.code, applied: result.hookDetectionApplied };
 }
