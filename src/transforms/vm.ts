@@ -50,8 +50,7 @@ const OPCODE_NAMES = [
   "PUSH_CONSTANT", "PUSH_NIL", "LOAD_STRING", "LOAD_EXTERNAL",
   "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "FLOOR_DIVIDE", "MODULO",
   "POWER", "EQUAL", "NOT_EQUAL", "LESS_THAN", "LESS_OR_EQUAL",
-  "GREATER_THAN", "GREATER_OR_EQUAL", "BITWISE_AND", "BITWISE_OR",
-  "BITWISE_XOR", "SHIFT_LEFT", "SHIFT_RIGHT", "NEGATE", "NOT",
+  "GREATER_THAN", "GREATER_OR_EQUAL", "NEGATE", "NOT",
   "LENGTH", "CALL", "CONCAT"
 ] as const;
 
@@ -153,7 +152,7 @@ function inspectExpression(expression: Expression): ExpressionInfo {
     case "BinaryExpression": {
       const supportedOperators = new Set([
         "+", "-", "*", "/", "//", "%", "^", "..",
-        "==", "~=", "<", "<=", ">", ">=", "&", "|", "~", "<<", ">>"
+        "==", "~=", "<", "<=", ">", ">="
       ]);
       if (!supportedOperators.has(expression.operator)) {
         return { supported: false, hasOperator: false };
@@ -312,9 +311,7 @@ function compileExpression(
         "/": opcode.DIVIDE, "//": opcode.FLOOR_DIVIDE, "%": opcode.MODULO,
         "^": opcode.POWER, "..": opcode.CONCAT, "==": opcode.EQUAL, "~=": opcode.NOT_EQUAL,
         "<": opcode.LESS_THAN, "<=": opcode.LESS_OR_EQUAL,
-        ">": opcode.GREATER_THAN, ">=": opcode.GREATER_OR_EQUAL,
-        "&": opcode.BITWISE_AND, "|": opcode.BITWISE_OR,
-        "~": opcode.BITWISE_XOR, "<<": opcode.SHIFT_LEFT, ">>": opcode.SHIFT_RIGHT
+        ">": opcode.GREATER_THAN, ">=": opcode.GREATER_OR_EQUAL
       };
       const operationCode = opcodeByOperator[expression.operator];
       if (operationCode === undefined) throw new Error("Unsupported operator reached the VM compiler.");
@@ -383,9 +380,7 @@ function makeVmHelper(
     [opcode.POWER, "^"], [opcode.EQUAL, "=="], [opcode.NOT_EQUAL, "~="],
     [opcode.LESS_THAN, "<"], [opcode.LESS_OR_EQUAL, "<="],
     [opcode.GREATER_THAN, ">"], [opcode.GREATER_OR_EQUAL, ">="],
-    [opcode.BITWISE_AND, "&"], [opcode.BITWISE_OR, "|"],
-    [opcode.BITWISE_XOR, "~"], [opcode.SHIFT_LEFT, "<<"],
-    [opcode.SHIFT_RIGHT, ">>"], [opcode.CONCAT, ".."]
+    [opcode.CONCAT, ".."]
   ];
 
   for (const [operationCode, operator] of binaryOperations) {
