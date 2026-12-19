@@ -388,8 +388,8 @@ function makeVmHelper(
     "local " + xorLeftBitName + "=" + xorLeftName + "%2; local " + xorRightBitName +
     "=" + xorRightName + "%2; if " + xorLeftBitName + "~=" + xorRightBitName +
     " then " + xorResultName + "=" + xorResultName + "+" + xorPlaceName + " end; " +
-    xorLeftName + "=math.floor(" + xorLeftName + "/2); " +
-    xorRightName + "=math.floor(" + xorRightName + "/2); " +
+    xorLeftName + "=(" + xorLeftName + "-" + xorLeftBitName + ")/2; " +
+    xorRightName + "=(" + xorRightName + "-" + xorRightBitName + ")/2; " +
     xorPlaceName + "=" + xorPlaceName + "*2; end; return " + xorResultName + " end; ";
 
   const integrityGuard = integrityEnabled
