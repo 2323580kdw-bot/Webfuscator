@@ -213,17 +213,25 @@ function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
 
     const record = value as Record<string, unknown>;
 
-    // First VM call backend: direct calls in call-statement position only.
-    // Method calls, nested calls and calls with side-effecting arguments are skipped.
+    // Prefer virtualizing a whole direct call when all of its arguments
+    // are safe scalar expressions. If not, descend so eligible inner calls
+    // can still be compiled independently without overlapping source edits.
     if (record.type === "CallStatement") {
       const call = record.expression as Expression | undefined;
-      if (call && isVirtualizableCall(call)) candidates.push(call as ExpressionNode);
+      if (call && isVirtualizableCall(call)) {
+        candidates.push(call as ExpressionNode);
+      } else if (call) {
+        visit(call);
+      }
       return;
     }
 
-    // A call found under another expression is deliberately not lifted.
-    if (record.type === "CallExpression" || record.type === "MethodCallExpression") {
-      return;
+    if (record.type === "CallExpression") {
+      const call = value as Expression;
+      if (isVirtualizableCall(call)) {
+        candidates.push(call as ExpressionNode);
+        return;
+      }
     }
 
     if (isExpressionRecord(record)) {
@@ -452,11 +460,13 @@ function applyEdits(source: string, edits: SourceEdit[]): string {
 }
 
 /**
- * Virtualizes pure arithmetic expressions and direct call statements. Values
- * referenced by identifier are captured at the original call site and loaded
- * through LOAD_EXTERNAL, preserving lexical scope without resolving names in
- * the VM. Method calls, nested calls, indexing, closures, tables and general
- * control flow remain ordinary Luau.
+ * Virtualizes pure arithmetic expressions and eligible direct calls in
+ * statement or expression position. Values referenced by identifier are
+ * captured at the original call site and loaded through LOAD_EXTERNAL,
+ * preserving lexical scope without resolving names in the VM. Ineligible
+ * outer calls are traversed so safe inner calls can still be virtualized.
+ * Method calls, indexing, closures, tables and general control flow remain
+ * ordinary Luau.
  */
 export function virtualizeConstantExpressions(
   source: string,
