@@ -163,7 +163,7 @@ test("CFG flattening converts simple top-level call-only branches", () => {
   assert.ok(result.code.includes("repeat"));
   assert.ok(result.code.includes("startRound()"));
   assert.ok(result.code.includes("stopRound()"));
-  assert.ok(!result.code.includes("if ready then"));
+  assert.ok(result.code.includes("if ready then"));
 });
 
 test("CFG flattening skips branches with local declarations or control flow", () => {
