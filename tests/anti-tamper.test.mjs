@@ -26,6 +26,8 @@ test("Anti-Tamper records optional debug API capabilities without blocking", () 
     assert.ok(result.code.includes(api), "missing optional API diagnostic: " + api);
   }
 
+  assert.ok(result.code.includes("getfenv"));
+  assert.ok(result.code.includes("_G"));
   assert.ok(result.code.includes("tostring"));
   assert.ok(result.code.includes("pcall"));
   assert.ok(!result.code.includes("Nice try."));
@@ -33,15 +35,16 @@ test("Anti-Tamper records optional debug API capabilities without blocking", () 
   assert.ok(!result.code.includes("getgenv"));
   assert.ok(!result.code.includes("hookfunction"));
   assert.ok(!/\.gethook\s*\(/.test(result.code));
-  assert.ok(result.code.indexOf("do local ") > result.code.indexOf("--!strict"));
+  assert.ok(result.code.indexOf("do pcall(") > result.code.indexOf("--!strict"));
   assert.ok(result.code.length - source.length < 900, "runtime diagnostic grew unexpectedly");
 });
 
-test("missing optional executor APIs are never a standalone rejection condition", () => {
+test("getfenv falls back to _G and optional API absence is not a standalone rejection", () => {
   const result = obfuscateLuau("print('executor-compatible')", minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
   assert.equal(result.debugDetectionApplied, true);
+  assert.ok(result.code.includes('(type(getfenv) == "function" and getfenv()) or _G'));
   assert.ok(!result.code.includes("return end"));
   assert.ok(!result.code.includes("error("));
   assert.ok(!result.code.includes("Nice try."));
