@@ -2,7 +2,7 @@ import { parse } from "luau-parser";
 import { renameLocalBindings } from "./transforms/rename-locals";
 import { transformLiterals } from "./transforms/literals";
 import { insertHarmlessJunk } from "./transforms/junk";
-import { injectRuntimeProtectionGuard } from "./transforms/anti-tamper";
+import { hasExecutableCode, injectRuntimeProtectionGuard } from "./transforms/anti-tamper";
 import { flattenSimpleIfStatements } from "./transforms/cfg";
 import { virtualizeConstantExpressions } from "./transforms/vm";
 
@@ -17,7 +17,7 @@ export interface ObfuscationOptions {
   memeDecoys?: boolean;
   junkBlocks?: number;
   antiTamper?: boolean;
-  /** @deprecated Kept for API compatibility; optional API presence is diagnostic-only. */
+  /** Inspect debug API functions for Lua-level wrappers at runtime. */
   hookDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
@@ -55,6 +55,7 @@ export function obfuscateLuau(
 
   const seed = options.seed === undefined ? createSeed() : options.seed;
   const antiTamperEnabled = options.antiTamper !== false;
+  const hookDetectionEnabled = options.hookDetection ?? antiTamperEnabled;
 
   if (!Number.isInteger(seed)) {
     throw new TypeError("The random seed must be an integer.");
@@ -129,13 +130,21 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Runtime API probes are fail-open diagnostics only. They never reject a
-  // runtime because an optional executor API is absent or present. VM bytecode
-  // integrity remains a separate check inside the generated VM helper.
-  if (antiTamperEnabled) {
+  // Encrypt the transformed body first, then wrap it. Runtime protection is
+  // injected after wrapping so it executes at chunk load, before the returned
+  // function can be handed to a caller.
+  const stringEncryptionEnabled =
+    options.stringEncryption ?? (options.stringProtection !== false);
+
+  // Starter output shape: expose the transformed chunk as a vararg function.
+  // The wrapper body can be replaced by the next VM/runtime architecture phase.
+  const bodyHasExecutableCode = hasExecutableCode(code);
+  code = "return function(...)\n" + code + (code.endsWith("\n") ? "" : "\n") + "end";
+
+  if (bodyHasExecutableCode && (antiTamperEnabled || hookDetectionEnabled)) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
-      antiTamper: true,
-      hookDetection: false
+      antiTamper: antiTamperEnabled,
+      hookDetection: hookDetectionEnabled
     });
     code = guarded.code;
     antiTamperApplied = guarded.antiTamperApplied;
@@ -143,8 +152,6 @@ export function obfuscateLuau(
     debugDetectionApplied = guarded.debugDetectionApplied;
   }
 
-  const stringEncryptionEnabled =
-    options.stringEncryption ?? (options.stringProtection !== false);
   if (stringEncryptionEnabled) {
     const stringResult = transformLiterals(
       code,
@@ -156,10 +163,6 @@ export function obfuscateLuau(
     encryptedStrings = stringResult.encryptedStrings;
     protectedStrings = stringResult.protectedStrings;
   }
-
-  // Starter output shape: expose the transformed chunk as a vararg function.
-  // The wrapper body can be replaced by the next VM/runtime architecture phase.
-  code = "return function(...)\n" + code + (code.endsWith("\n") ? "" : "\n") + "end";
 
   // Fail closed: every generated result must remain syntactically valid Luau.
   parse(code, { syntax: "luau" });
