@@ -688,6 +688,6 @@ test("VM virtualizes an inner direct call without lifting the outer call", () =>
   });
 
   assert.equal(result.virtualizedExpressions, 1);
-  assert.match(result.code, /print\([^;]*Invalid VM opcode|print\(/);
+  assert.match(result.code, /print\([A-Za-z_][A-Za-z0-9_]*\(\{/);
   assert.ok(result.code.includes("tostring"));
 });
