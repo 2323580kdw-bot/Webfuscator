@@ -17,7 +17,7 @@ export interface ObfuscationOptions {
   memeDecoys?: boolean;
   junkBlocks?: number;
   antiTamper?: boolean;
-  /** Inspect debug API functions for Lua-level wrappers at runtime. */
+  /** @deprecated The unreliable debug-metadata probe was removed; retained for API compatibility. */
   hookDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
@@ -62,7 +62,7 @@ export function obfuscateLuau(
     throw new TypeError("Custom wrapperStart and wrapperEnd must be supplied together.");
   }
   const antiTamperEnabled = options.antiTamper !== false;
-  const hookDetectionEnabled = options.hookDetection ?? antiTamperEnabled;
+  const hookDetectionEnabled = options.hookDetection === true;
 
   if (!Number.isInteger(seed)) {
     throw new TypeError("The random seed must be an integer.");
@@ -143,7 +143,7 @@ export function obfuscateLuau(
     options.stringEncryption ?? (options.stringProtection !== false);
   const bodyHasExecutableCode = hasExecutableCode(code);
 
-  if (bodyHasExecutableCode && (antiTamperEnabled || hookDetectionEnabled)) {
+  if (bodyHasExecutableCode && antiTamperEnabled) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
       antiTamper: antiTamperEnabled,
       hookDetection: hookDetectionEnabled
