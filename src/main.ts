@@ -64,7 +64,6 @@ const randomJunkInput = getElement<HTMLInputElement>("randomJunk");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
-const studioVersionInput = getElement<HTMLInputElement>("studioVersion");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
 const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
@@ -105,7 +104,6 @@ obfuscateButton.addEventListener("click", async () => {
       junkBlocks,
       antiTamper: antiTamperInput.checked,
       hookDetection: hookDetectionInput.checked,
-      studioVersion: studioVersionInput.checked,
       vmVirtualization: vmVirtualizationInput.checked,
       cfgFlattening: cfgFlatteningInput.checked
     });
