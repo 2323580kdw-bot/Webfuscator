@@ -153,7 +153,15 @@ export function obfuscateLuau(
   }
 
   // Fail closed: every generated result must remain syntactically valid Luau.
-  parse(code, { syntax: "luau" });
+  try {
+    parse(code, { syntax: "luau" });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      "Generated Luau validation failed: " + detail +
+      (options.vmVirtualization === true ? "\\nVM output tail: " + code.slice(-900) : "")
+    );
+  }
 
   return {
     code,
