@@ -124,14 +124,22 @@ export function injectRuntimeProtectionGuard(
     tostringValueName
   ] = Array.from({ length: 33 }, () => nextName());
 
+  const capturedNames = [
+    typeName, typeofName, pcallName, printName, gameName, workspaceName,
+    taskName, stringName, tableName, mathName, getfenvName, globalName
+  ];
+  const capturedValues = [
+    "type", "typeof", "pcall", "print", "game", "workspace",
+    "task", "string", "table", "math", "getfenv", "_G"
+  ];
+
+  if (antiTamperEnabled) {
+    capturedNames.push(debugLibName, tostringName);
+    capturedValues.push("debug", "tostring");
+  }
+
   const parts: string[] = [
-    "do local " +
-    [
-      typeName, typeofName, pcallName, printName, gameName, workspaceName,
-      taskName, stringName, tableName, mathName, getfenvName, globalName,
-      debugLibName, tostringName
-    ].join(",") +
-    " = type,typeof,pcall,print,game,workspace,task,string,table,math,getfenv,_G,debug,tostring; "
+    "do local " + capturedNames.join(",") + " = " + capturedValues.join(",") + "; "
   ];
 
   if (antiTamperEnabled) {
