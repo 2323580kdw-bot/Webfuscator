@@ -163,3 +163,70 @@ export function injectAntiTamperGuard(
     applied: true
   };
 }
+
+
+/**
+ * Detects common injected runtime APIs associated with function/metamethod
+ * hooking. Presence is only a heuristic: it cannot prove that a hook exists,
+ * and it does not identify every possible hook implementation.
+ */
+export function injectHookDetectionGuard(
+  source: string,
+  seed: number
+): AntiTamperResult {
+  const tokens = tokenize(source) as PositionedToken[];
+  const insertionOffset = findFirstCodeOffset(source, tokens);
+
+  if (insertionOffset === null) {
+    return { code: source, applied: false };
+  }
+
+  const usedNames = new Set(
+    tokens
+      .filter((token) => token.type === "Identifier" && typeof token.value === "string")
+      .map((token) => token.value as string)
+  );
+
+  const random = makeRandom((seed ^ 0x63d83595) >>> 0);
+  const nextName = createUniqueNameGenerator(random, usedNames);
+  const [typeName, pcallName, printName, detectedName] =
+    Array.from({ length: 4 }, () => nextName());
+
+  // These names are not part of the standard Roblox Luau global environment.
+  // Their presence is a signal of a modified/injected runtime, not proof.
+  const indicators = [
+    "getgenv",
+    "hookfunction",
+    "hookmetamethod",
+    "getrawmetatable",
+    "newcclosure",
+    "checkcaller"
+  ];
+
+  const probe = indicators
+    .map((name) => `${typeName}(${name}) ~= "nil"`)
+    .join(" or ");
+
+  const guard =
+    "do local " +
+    [typeName, pcallName, printName].join(",") +
+    " = type,pcall,print; local " +
+    detectedName +
+    " = " +
+    probe +
+    "; if " +
+    detectedName +
+    " then " +
+    pcallName +
+    "(" +
+    printName +
+    ',"Nice try."); return end end;';
+
+  return {
+    code:
+      source.slice(0, insertionOffset) +
+      guard +
+      source.slice(insertionOffset),
+    applied: true
+  };
+}
