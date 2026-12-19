@@ -21,6 +21,10 @@ export interface ObfuscationOptions {
   hookDetection?: boolean;
   vmVirtualization?: boolean;
   cfgFlattening?: boolean;
+  /** Custom outer wrapper start; must be paired with wrapperEnd. */
+  wrapperStart?: string;
+  /** Custom outer wrapper end; must be paired with wrapperStart. */
+  wrapperEnd?: string;
   /** Internal: pre-generated filler returned by the Rust/WASM junk backend. */
   rustJunkBlocks?: string[];
   seed?: number;
@@ -54,6 +58,9 @@ export function obfuscateLuau(
   }
 
   const seed = options.seed === undefined ? createSeed() : options.seed;
+  if ((options.wrapperStart === undefined) !== (options.wrapperEnd === undefined)) {
+    throw new TypeError("Custom wrapperStart and wrapperEnd must be supplied together.");
+  }
   const antiTamperEnabled = options.antiTamper !== false;
   const hookDetectionEnabled = options.hookDetection ?? antiTamperEnabled;
 
@@ -139,7 +146,9 @@ export function obfuscateLuau(
   // Starter output shape: expose the transformed chunk as a vararg function.
   // The wrapper body can be replaced by the next VM/runtime architecture phase.
   const bodyHasExecutableCode = hasExecutableCode(code);
-  code = "return function(...)\n" + code + (code.endsWith("\n") ? "" : "\n") + "end";
+  const wrapperStart = options.wrapperStart ?? "return function(...)\n";
+  const wrapperEnd = options.wrapperEnd ?? "end";
+  code = wrapperStart + code + (code.endsWith("\n") ? "" : "\n") + wrapperEnd;
 
   if (bodyHasExecutableCode && (antiTamperEnabled || hookDetectionEnabled)) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
