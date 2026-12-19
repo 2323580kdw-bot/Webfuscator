@@ -120,9 +120,6 @@ pub fn verify(module: &Module) -> Result<(), VerifyError> {
                     if *constant as usize >= function.constants.len() {
                         return Err(fail(function_index, Some(pc), format!("constant index {} is out of range", constant)));
                     }
-                    if !matches!(function.constants[*constant as usize], Constant::String(_)) {
-                        // All constant kinds are legal here; the match keeps the access bounds-checked.
-                    }
                 }
                 Instruction::LoadNil { dst } | Instruction::NewTable { dst } => reg(*dst)?,
                 Instruction::Move { dst, src }
