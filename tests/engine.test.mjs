@@ -691,3 +691,24 @@ test("VM virtualizes an inner direct call without lifting the outer call", () =>
   assert.match(result.code, /print\([A-Za-z_][A-Za-z0-9_]*\(\{/);
   assert.ok(result.code.includes("tostring"));
 });
+
+
+test("VM call helper propagates multiple return values", () => {
+  const source = [
+    "local function getPair() return 1, 2 end",
+    "local first, second = getPair()"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 710,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.match(result.code, /local first, second = [A-Za-z_][A-Za-z0-9_]*\(\{/);
+  assert.ok(result.code.includes("getPair"));
+});
