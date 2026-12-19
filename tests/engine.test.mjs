@@ -831,3 +831,32 @@ test("supports a custom WebfuscatorV2 wrapper start and end", () => {
     wrapperStart
   }), /must be supplied together/);
 });
+
+
+test("CFG flattening preserves returns in flattened branches", () => {
+  const source = [
+    "local function choose(value)",
+    "  if value then",
+    "    return 1",
+    "  else",
+    "    return 2",
+    "  end",
+    "end",
+    "return choose(true)"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 9917,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    cfgFlattening: true
+  });
+
+  assert.equal(result.flattenedIfStatements, 1);
+  assert.ok(result.code.includes("return 1"));
+  assert.ok(result.code.includes("return 2"));
+  assert.ok(result.code.includes("repeat "));
+  assert.ok(result.code.includes("until "));
+});
