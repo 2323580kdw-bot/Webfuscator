@@ -68,7 +68,7 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 }
 
 /**
- * Adds a compact, fail-open runtime capability snapshot.
+ * Adds runtime capability checks and rejects suspicious inspection environments.
  *
  * The current environment is resolved through getfenv() with _G fallback.
  * Optional debug/executor APIs are only checked for availability; they are
@@ -79,30 +79,42 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 function buildRuntimeDiagnostics(nextName: () => string): string {
   const [
     environmentName, debugLibraryName, maskName,
-    tostringName, tostringOkName, tostringValueName
-  ] = Array.from({ length: 6 }, () => nextName());
+    tostringName, tostringOkName, tostringValueName,
+    checkOkName, detectedMaskName, hookOkName, hookValueName
+  ] = Array.from({ length: 10 }, () => nextName());
 
   const apiNames = [
     "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
   ];
 
   const apiChecks = apiNames.map((api, index) =>
-    'if type(' + debugLibraryName + "." + api + ')=="function" then ' +
+    'if type(' + debugLibraryName + "." + api + ')==="function" then ' +
     maskName + "=" + maskName + "+" + (1 << index) + "; end; "
   ).join("");
 
+  // A reported active hook is a separate signal from API availability.
+  const activeHookCheck =
+    'if type(' + debugLibraryName + '.gethook)==="function" then local ' +
+    hookOkName + "," + hookValueName + "=pcall(" + debugLibraryName +
+    '.gethook); if not ' + hookOkName + " or " + hookValueName +
+    "~=nil then " + maskName + "=" + maskName + "+256; end; end; ";
+
   return (
-    "do pcall(function() local " + environmentName +
-    '=(type(getfenv)=="function" and getfenv()) or _G; local ' +
-    debugLibraryName + "=(type(" + environmentName + ')=="table" and ' +
+    "do local " + checkOkName + "," + detectedMaskName + "=pcall(function() " +
+    "local " + environmentName +
+    '=(type(getfenv)==="function" and getfenv()) or _G; local ' +
+    debugLibraryName + "=(type(" + environmentName + ')==="table" and ' +
     environmentName + ".debug) or debug; local " + maskName + "=0; " +
-    'if type(' + debugLibraryName + ')=="table" then ' + apiChecks + "end; " +
+    'if type(' + debugLibraryName + ')==="table" then ' +
+    apiChecks + activeHookCheck + "end; " +
     "local " + tostringName + "=(type(" + environmentName +
-    ')=="table" and ' + environmentName + ".tostring) or tostring; local " +
+    ')==="table" and ' + environmentName + ".tostring) or tostring; local " +
     tostringOkName + "," + tostringValueName + "=pcall(" + tostringName +
     ',{}); if not ' + tostringOkName + ' or type(' + tostringValueName +
-    ')~="string" then ' + maskName + "=" + maskName +
-    "+128; end; return " + maskName + " end) end;"
+    ')~="string" then ' + maskName + "=" + maskName + "+512; end; return " +
+    maskName + " end); if not " + checkOkName + " or type(" + detectedMaskName +
+    ')~="number" or ' + detectedMaskName +
+    "~=0 then error('VM: runtime integrity check failed',0); end; end;"
   );
 }
 
