@@ -25,7 +25,8 @@ test("anti-tamper can be disabled without changing other output", () => {
   const source = "--!strict\nprint('hello')";
   const result = obfuscateLuau(source, {
     ...minimalOptions,
-    antiTamper: false
+    antiTamper: false,
+    hookDetection: false
   });
 
   assert.equal(result.antiTamperApplied, false);
