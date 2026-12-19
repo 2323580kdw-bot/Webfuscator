@@ -63,6 +63,7 @@ const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation
 const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
+const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
 const status = getElement<HTMLDivElement>("status");
@@ -99,7 +100,8 @@ obfuscateButton.addEventListener("click", async () => {
       numericObfuscation: numericObfuscationInput.checked,
       memeDecoys: memeDecoysInput.checked,
       junkBlocks,
-      antiTamper: antiTamperInput.checked
+      antiTamper: antiTamperInput.checked,
+      hookDetection: hookDetectionInput.checked
     });
 
     status.textContent = "Checking generated output with the official Luau parser...";
@@ -117,7 +119,8 @@ obfuscateButton.addEventListener("click", async () => {
       result.obfuscatedNumbers + " numbers · " +
       result.memeExpressions + " meme phrases · " +
       result.insertedJunkBlocks + " junk blocks · " +
-      (result.antiTamperApplied ? "anti-tamper enabled." : "anti-tamper skipped.");
+      (result.antiTamperApplied ? "anti-tamper enabled" : "anti-tamper skipped") + " · " +
+      (result.hookDetectionApplied ? "hook detection enabled." : "hook detection skipped.");
   } catch (error) {
     outputInput.value = "";
     const message = error instanceof Error ? error.message : String(error);
