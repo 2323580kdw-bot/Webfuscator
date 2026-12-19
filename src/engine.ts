@@ -154,6 +154,10 @@ export function obfuscateLuau(
     protectedStrings = stringResult.protectedStrings;
   }
 
+  // Starter output shape: expose the transformed chunk as a vararg function.
+  // The wrapper body can be replaced by the next VM/runtime architecture phase.
+  code = "return function(...)\n" + code + (code.endsWith("\n") ? "" : "\n") + "end";
+
   // Fail closed: every generated result must remain syntactically valid Luau.
   parse(code, { syntax: "luau" });
 
