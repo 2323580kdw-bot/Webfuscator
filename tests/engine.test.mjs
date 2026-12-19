@@ -718,7 +718,7 @@ test("VM compiles Luau bitwise and length operators", () => {
   const source = [
     "local mask = 7",
     "local value = 3",
-    'return (mask & value) | (mask << 1), ~mask, #"abc"'
+    'return ((mask & value) | (mask << 1)) ~ value, -mask, #"abc"'
   ].join("\n");
   const result = obfuscateLuau(source, {
     seed: 711,
@@ -732,8 +732,9 @@ test("VM compiles Luau bitwise and length operators", () => {
 
   assert.equal(result.virtualizedExpressions, 3);
   assert.ok(result.code.includes("Invalid VM opcode"));
-  assert.ok(result.code.includes("]=~"));
+  assert.ok(result.code.includes("]=-"));
   assert.ok(result.code.includes("]=#"));
+  assert.ok(result.code.includes("]~"));
   assert.ok(result.code.includes("]&"));
   assert.ok(result.code.includes("]|"));
   assert.ok(result.code.includes("]<<"));
