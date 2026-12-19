@@ -138,10 +138,10 @@ export function injectRuntimeProtectionGuard(
       typeName + "(" + stringName + ') == "table"',
       typeName + "(" + tableName + ') == "table"',
       typeName + "(" + mathName + ') == "table"',
-      typeName + "(" + taskName + '.wait) == "function",
-      typeName + "(" + stringName + '.char) == "function",
-      typeName + "(" + tableName + '.insert) == "function",
-      typeName + "(" + mathName + '.floor) == "function",
+      typeName + "(" + taskName + '.wait) == "function"',
+      typeName + "(" + stringName + '.char) == "function"',
+      typeName + "(" + tableName + '.insert) == "function"',
+      typeName + "(" + mathName + '.floor) == "function"',
       typeofName + "(" + gameName + ':GetService("RunService")) == "Instance"'
     ].join(" and ");
 
