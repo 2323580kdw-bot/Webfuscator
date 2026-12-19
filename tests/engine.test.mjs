@@ -6,6 +6,10 @@ function countOccurrences(source, value) {
   return source.split(value).length - 1;
 }
 
+function wrapped(source) {
+  return "return function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end";
+}
+
 test("renames a local while preserving comments and CRLF line endings", () => {
   const source =
     "--!strict\r\n" +
@@ -16,7 +20,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   const result = obfuscateLuau(source, { seed: 12345 });
 
   assert.equal(result.renamedBindings, 1);
-  assert.ok(result.code.startsWith("--!strict\r\n-- keep this comment\r\n"));
+  assert.ok(result.code.startsWith("return function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
   assert.ok(!result.code.includes("print(score)"));
@@ -230,7 +234,7 @@ test("CFG flattening skips branches with local declarations or control flow", ()
   });
 
   assert.equal(result.flattenedIfStatements, 0);
-  assert.equal(result.code, source);
+  assert.equal(result.code, wrapped(source));
 });
 
 test("CFG flattening leaves commented branches untouched", () => {
@@ -247,7 +251,7 @@ test("CFG flattening leaves commented branches untouched", () => {
   });
 
   assert.equal(result.flattenedIfStatements, 0);
-  assert.equal(result.code, source);
+  assert.equal(result.code, wrapped(source));
 });
 
 test("random junk emits varied local-only expressions without throwaway tables", () => {
@@ -498,7 +502,7 @@ test("disabled transformations preserve source inside the returned function wrap
     seed: 1
   });
 
-  assert.equal(result.code, "return function(...)\n" + source + "end");
+  assert.equal(result.code, wrapped(source));
   assert.equal(result.renamedBindings, 0);
   assert.equal(result.protectedStrings, 0);
   assert.equal(result.obfuscatedNumbers, 0);
