@@ -456,6 +456,57 @@ function checksumBytecode(instructions: number[]): [number, number] {
   return [first, second];
 }
 
+function shufflePool(values: string[], random: () => number): number[] {
+  const order = Array.from({ length: values.length }, (_, index) => index);
+  for (let index = order.length - 1; index > 0; index -= 1) {
+    const swapIndex = random() % (index + 1);
+    [order[index], order[swapIndex]] = [order[swapIndex], order[index]];
+  }
+
+  const remap = new Array<number>(values.length + 1);
+  const shuffled = new Array<string>(values.length);
+  for (let index = 0; index < order.length; index += 1) {
+    const oldIndex = order[index] + 1;
+    remap[oldIndex] = index + 1;
+    shuffled[index] = values[oldIndex - 1];
+  }
+  values.splice(0, values.length, ...shuffled);
+  return remap;
+}
+
+function shuffleOperandPools(
+  instructions: number[],
+  constants: string[],
+  externalValues: string[],
+  opcode: OpcodeMap,
+  random: () => number
+): void {
+  const constantMap = shufflePool(constants, random);
+  const externalMap = shufflePool(externalValues, random);
+  const operandOpcodes = new Set([
+    opcode.JUMP, opcode.JUMP_IF_FALSE, opcode.JUMP_IF_FALSE_KEEP,
+    opcode.JUMP_IF_TRUE_KEEP, opcode.CALL
+  ]);
+
+  let cursor = 0;
+  while (cursor < instructions.length) {
+    const operation = instructions[cursor];
+    cursor += 1;
+
+    if (operation === opcode.PUSH_CONSTANT || operation === opcode.LOAD_STRING) {
+      const oldIndex = instructions[cursor];
+      instructions[cursor] = constantMap[oldIndex];
+      cursor += 1;
+    } else if (operation === opcode.LOAD_EXTERNAL) {
+      const oldIndex = instructions[cursor];
+      instructions[cursor] = externalMap[oldIndex];
+      cursor += 1;
+    } else if (operandOpcodes.has(operation)) {
+      cursor += 1;
+    }
+  }
+}
+
 function makeVmHelper(
   helperName: string,
   seed: number,
@@ -666,7 +717,7 @@ export function virtualizeConstantExpressions(
     makeRandom((seed ^ 0x4f1bbcdc) >>> 0),
     usedNames
   );
-  const helperName = usedNames.has("_msec") ? nextName() : "_msec";
+  const helperName = usedNames.has("_wobf") ? nextName() : "_wobf";
   usedNames.add(helperName);
   const nextXorRandom = makeRandom((seed ^ 0x51f15e) >>> 0);
 
@@ -683,6 +734,7 @@ export function virtualizeConstantExpressions(
     const constants: string[] = [];
     const externalValues: string[] = [];
     compileExpression(expression, instructions, constants, externalValues, opcode);
+    shuffleOperandPools(instructions, constants, externalValues, opcode, nextXorRandom);
     const xorKey = 1 + (nextXorRandom() % 255);
     const additiveKey = 1 + (nextXorRandom() % 4095);
     const encodedInstructions = instructions.map((value) => (value + additiveKey) ^ xorKey);
