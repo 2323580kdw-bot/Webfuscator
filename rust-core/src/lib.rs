@@ -133,10 +133,14 @@ impl JunkRng {
 fn make_rust_junk_block(rng: &mut JunkRng) -> String {
     let x = rng.identifier();
     let y = rng.identifier();
-    let a = rng.number(rng.range(5, 4095));
-    let b = rng.number(rng.range(2, 127));
-    let c = rng.number(rng.range(17, 997));
-    let d = rng.number(rng.range(101, 2047));
+    let a_value = rng.range(5, 4095);
+    let b_value = rng.range(2, 127);
+    let c_value = rng.range(17, 997);
+    let d_value = rng.range(101, 2047);
+    let a = rng.number(a_value);
+    let b = rng.number(b_value);
+    let c = rng.number(c_value);
+    let d = rng.number(d_value);
 
     match rng.next() % 30 {
         0 => format!("do local {}=({}+{})-{} end", x, a, b, b),
