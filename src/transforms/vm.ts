@@ -523,8 +523,10 @@ function makeVmHelper(
     integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name,
     xorName, xorLeftName, xorRightName, xorResultName, xorPlaceName,
     xorLeftBitName, xorRightBitName, keyName, saltName, decodeName,
-    decodedInputName
-  ] = Array.from({ length: 29 }, () => nextName());
+    decodedInputName, validationCursorName, validationOpcodeName,
+    validationOperandName, validationStartsName, validationTargetsName,
+    validationTargetIndexName
+  ] = Array.from({ length: 35 }, () => nextName());
 
   const handlers: string[] = [
     "(" + opcodeName + "==" + opcode.PUSH_CONSTANT + " or " +
@@ -654,6 +656,77 @@ function makeVmHelper(
       " then error('VM bytecode integrity check failed',0); end; "
     : "";
 
+  // Validate bytecode layout before execution. This is a correctness and
+  // corruption guard: it checks opcode arity, pool indexes, and jump boundaries.
+  const bytecodeValidationGuard =
+    "local " + validationStartsName + "={}; local " + validationTargetsName + "={}; " +
+    "local " + validationCursorName + "=1; while " + validationCursorName + "<=#" + codeName + " do " +
+    validationStartsName + "[" + validationCursorName + "]=true; " +
+    "local " + validationOpcodeName + "=" + decodeName + "(" + codeName + "[" + validationCursorName + "]); " +
+    validationCursorName + "=" + validationCursorName + "+1; " +
+    "if " + validationOpcodeName + "==" + opcode.PUSH_CONSTANT + " or " +
+      validationOpcodeName + "==" + opcode.LOAD_STRING + " then " +
+      "if " + validationCursorName + ">#" + codeName + " then error('VM bytecode operand missing',0); end; " +
+      "local " + validationOperandName + "=" + decodeName + "(" + codeName + "[" + validationCursorName + "]); " +
+      "if type(" + validationOperandName + ")~='number' or " + validationOperandName + "%1~=0 or " +
+        validationOperandName + "<1 or " + validationOperandName + ">#" + constantsName +
+        " then error('VM constant index invalid',0); end; " +
+      validationCursorName + "=" + validationCursorName + "+1; " +
+    "elseif " + validationOpcodeName + "==" + opcode.LOAD_EXTERNAL + " then " +
+      "if " + validationCursorName + ">#" + codeName + " then error('VM bytecode operand missing',0); end; " +
+      "local " + validationOperandName + "=" + decodeName + "(" + codeName + "[" + validationCursorName + "]); " +
+      "if type(" + validationOperandName + ")~='number' or " + validationOperandName + "%1~=0 or " +
+        validationOperandName + "<1 or " + validationOperandName + ">#" + externalValuesName +
+        " then error('VM external index invalid',0); end; " +
+      validationCursorName + "=" + validationCursorName + "+1; " +
+    "elseif " + validationOpcodeName + "==" + opcode.JUMP + " or " +
+      validationOpcodeName + "==" + opcode.JUMP_IF_FALSE + " or " +
+      validationOpcodeName + "==" + opcode.JUMP_IF_FALSE_KEEP + " or " +
+      validationOpcodeName + "==" + opcode.JUMP_IF_TRUE_KEEP + " then " +
+      "if " + validationCursorName + ">#" + codeName + " then error('VM bytecode operand missing',0); end; " +
+      "local " + validationOperandName + "=" + decodeName + "(" + codeName + "[" + validationCursorName + "]); " +
+      "if type(" + validationOperandName + ")~='number' or " + validationOperandName + "%1~=0 or " +
+        validationOperandName + "<1 or " + validationOperandName + ">#" + codeName + "+1 " +
+        "then error('VM jump target invalid',0); end; " +
+      validationTargetsName + "[#" + validationTargetsName + "+1]=" + validationOperandName + "; " +
+      validationCursorName + "=" + validationCursorName + "+1; " +
+    "elseif " + validationOpcodeName + "==" + opcode.CALL + " then " +
+      "if " + validationCursorName + ">#" + codeName + " then error('VM bytecode operand missing',0); end; " +
+      "local " + validationOperandName + "=" + decodeName + "(" + codeName + "[" + validationCursorName + "]); " +
+      "if type(" + validationOperandName + ")~='number' or " + validationOperandName + "%1~=0 or " +
+        validationOperandName + "<0 or " + validationOperandName + ">#" + codeName +
+        " then error('VM call argument count invalid',0); end; " +
+      validationCursorName + "=" + validationCursorName + "+1; " +
+    "elseif " + validationOpcodeName + "~=" + opcode.PUSH_NIL + " and " +
+      validationOpcodeName + "~=" + opcode.ADD + " and " +
+      validationOpcodeName + "~=" + opcode.SUBTRACT + " and " +
+      validationOpcodeName + "~=" + opcode.MULTIPLY + " and " +
+      validationOpcodeName + "~=" + opcode.DIVIDE + " and " +
+      validationOpcodeName + "~=" + opcode.FLOOR_DIVIDE + " and " +
+      validationOpcodeName + "~=" + opcode.MODULO + " and " +
+      validationOpcodeName + "~=" + opcode.POWER + " and " +
+      validationOpcodeName + "~=" + opcode.EQUAL + " and " +
+      validationOpcodeName + "~=" + opcode.NOT_EQUAL + " and " +
+      validationOpcodeName + "~=" + opcode.LESS_THAN + " and " +
+      validationOpcodeName + "~=" + opcode.LESS_OR_EQUAL + " and " +
+      validationOpcodeName + "~=" + opcode.GREATER_THAN + " and " +
+      validationOpcodeName + "~=" + opcode.GREATER_OR_EQUAL + " and " +
+      validationOpcodeName + "~=" + opcode.NEGATE + " and " +
+      validationOpcodeName + "~=" + opcode.NOT + " and " +
+      validationOpcodeName + "~=" + opcode.LENGTH + " and " +
+      validationOpcodeName + "~=" + opcode.CONCAT + " and " +
+      validationOpcodeName + "~=" + opcode.NEW_TABLE + " and " +
+      validationOpcodeName + "~=" + opcode.GET_TABLE + " and " +
+      validationOpcodeName + "~=" + opcode.SET_TABLE + " and " +
+      validationOpcodeName + "~=" + opcode.DUP + " and " +
+      validationOpcodeName + "~=" + opcode.SWAP +
+      " then error('Invalid VM opcode',0); end; end; " +
+    "for " + validationTargetIndexName + "=1,#" + validationTargetsName + " do local " +
+      validationOperandName + "=" + validationTargetsName + "[" + validationTargetIndexName + "]; " +
+      "if " + validationOperandName + "~=#" + codeName + "+1 and not " +
+        validationStartsName + "[" + validationOperandName + "] then " +
+        "error('VM jump target invalid',0); end; end; ";
+
   return (
     "local " + helperName + "=(function() " +
     "local " + unpackName + "=table.unpack or unpack; " +
@@ -664,6 +737,7 @@ function makeVmHelper(
     "local function " + decodeName + "(" + decodedInputName + ") return " +
     xorName + "(" + decodedInputName + "," + keyName + ")-" + saltName + "; end; " +
     integrityGuard +
+    bytecodeValidationGuard +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
     "local " + opcodeName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
