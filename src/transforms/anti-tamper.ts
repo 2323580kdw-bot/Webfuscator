@@ -70,35 +70,39 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 /**
  * Adds a compact, fail-open runtime capability snapshot.
  *
- * Optional executor/debug APIs are only inspected for availability. Their
- * absence or presence is not treated as tampering, and no debugger, hook, or
- * inspection function is called, modified, or disabled. The snapshot is
- * intentionally non-enforcing; actual VM payload integrity is checked by the
- * VM helper when virtualization is enabled.
+ * The current environment is resolved through getfenv() with _G fallback.
+ * Optional debug/executor APIs are only checked for availability; they are
+ * never invoked, modified, or disabled. Missing APIs and unusual environments
+ * do not stop user code. Actual generated-VM bytecode integrity is handled by
+ * the VM helper, independently from these compatibility diagnostics.
  */
 function buildRuntimeDiagnostics(nextName: () => string): string {
   const [
-    outerOkName, snapshotName, maskName, tostringOkName, tostringValueName
-  ] = Array.from({ length: 5 }, () => nextName());
+    environmentName, debugLibraryName, maskName,
+    tostringName, tostringOkName, tostringValueName
+  ] = Array.from({ length: 6 }, () => nextName());
 
   const apiNames = [
     "gethook", "getinfo", "getconstant", "getprotos", "getconstants", "dump"
   ];
 
   const apiChecks = apiNames.map((api, index) =>
-    'if type(debug.' + api + ') == "function" then ' +
+    'if type(' + debugLibraryName + "." + api + ') == "function" then ' +
     maskName + "=" + maskName + "+" + (1 << index) + "; end; "
   ).join("");
 
   return (
-    "do local " + outerOkName + "," + snapshotName +
-    "=pcall(function() local " + maskName + "=0; " +
-    'if type(debug) == "table" then ' + apiChecks + "end; " +
-    "local " + tostringOkName + "," + tostringValueName +
-    "=pcall(tostring,{}); if not " + tostringOkName +
-    ' or type(' + tostringValueName + ') ~= "string" then ' +
-    maskName + "=" + maskName + "+128; end; return " +
-    maskName + " end); end;"
+    "do pcall(function() local " + environmentName +
+    '=(type(getfenv) == "function" and getfenv()) or _G; local ' +
+    debugLibraryName + "=(type(" + environmentName + ') == "table" and ' +
+    environmentName + ".debug) or debug; local " + maskName + "=0; " +
+    'if type(' + debugLibraryName + ') == "table" then ' + apiChecks + "end; " +
+    "local " + tostringName + "=(type(" + environmentName +
+    ') == "table" and ' + environmentName + ".tostring) or tostring; local " +
+    tostringOkName + "," + tostringValueName + "=pcall(" + tostringName +
+    ',{}); if not ' + tostringOkName + ' or type(' + tostringValueName +
+    ') ~= "string" then ' + maskName + "=" + maskName +
+    "+128; end; return " + maskName + " end) end;"
   );
 }
 
