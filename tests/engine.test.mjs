@@ -21,7 +21,8 @@ test("renames a local while preserving comments and CRLF line endings", () => {
 
   assert.equal(result.renamedBindings, 1);
   assert.ok(result.code.startsWith("return(function(...)\n"));
-  assert.equal(result.hookDetectionApplied, true);
+  assert.equal(result.hookDetectionApplied, false);
+  assert.equal(result.debugDetectionApplied, false);
   assert.ok(result.code.indexOf("return(function(...)") < result.code.indexOf("VM: runtime integrity check failed"));
   assert.ok(result.code.includes("return(function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
