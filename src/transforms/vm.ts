@@ -47,7 +47,7 @@ const SKIP_AST_KEYS = new Set([
 ]);
 
 const OPCODE_NAMES = [
-  "PUSH_CONSTANT", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE",
+  "PUSH_CONSTANT", "LOAD_STRING", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE",
   "FLOOR_DIVIDE", "MODULO", "POWER", "EQUAL", "NOT_EQUAL",
   "LESS_THAN", "LESS_OR_EQUAL", "GREATER_THAN", "GREATER_OR_EQUAL",
   "NEGATE", "NOT", "CALL", "CONCAT"
@@ -260,7 +260,7 @@ function compileExpression(
     }
     case "StringLiteral": {
       const index = constants.push(expression.raw);
-      instructions.push(opcode.PUSH_CONSTANT, index);
+      instructions.push(opcode.LOAD_STRING, index);
       return;
     }
     case "ParenthesizedExpression":
@@ -320,12 +320,15 @@ function makeVmHelper(
     codeName, constantsName, functionName, stackName, topName, pcName,
     opcodeName, rightName, unpackName, argumentCountName, argumentsName,
     argumentIndexName, integrityHash1Name, integrityHash2Name,
-    integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name
-  ] = Array.from({ length: 18 }, () => nextName());
+    integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name,
+    xorName, xorLeftName, xorRightName, xorResultName, xorPlaceName,
+    xorLeftBitName, xorRightBitName, keyName
+  ] = Array.from({ length: 26 }, () => nextName());
 
   const handlers: string[] = [
-    opcodeName + "==" + opcode.PUSH_CONSTANT + " then local " +
-      rightName + "=" + codeName + "[" + pcName + "]; " +
+    "(" + opcodeName + "==" + opcode.PUSH_CONSTANT + " or " +
+      opcodeName + "==" + opcode.LOAD_STRING + ") then local " +
+      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
       pcName + "=" + pcName + "+1; " +
       topName + "=" + topName + "+1; " +
       stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; "
@@ -360,7 +363,7 @@ function makeVmHelper(
   );
   handlers.push(
     opcodeName + "==" + opcode.CALL + " then " +
-    "local " + argumentCountName + "=" + codeName + "[" + pcName + "]; " +
+    "local " + argumentCountName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
     pcName + "=" + pcName + "+1; local " + argumentsName + "={}; " +
     "for " + argumentIndexName + "=" + argumentCountName + ",1,-1 do " +
     argumentsName + "[" + argumentIndexName + "]=" + stackName + "[" + topName + "]; " +
@@ -378,6 +381,17 @@ function makeVmHelper(
     (index === 0 ? "if " : "elseif ") + handler
   ).join("");
 
+  const xorFallback =
+    "local " + xorName + "=(bit32 and bit32.bxor) or (bit and bit.bxor) or function(" +
+    xorLeftName + "," + xorRightName + ") local " + xorResultName + "=0; local " +
+    xorPlaceName + "=1; while " + xorLeftName + ">0 or " + xorRightName + ">0 do " +
+    "local " + xorLeftBitName + "=" + xorLeftName + "%2; local " + xorRightBitName +
+    "=" + xorRightName + "%2; if " + xorLeftBitName + "~=" + xorRightBitName +
+    " then " + xorResultName + "=" + xorResultName + "+" + xorPlaceName + " end; " +
+    xorLeftName + "=math.floor(" + xorLeftName + "/2); " +
+    xorRightName + "=math.floor(" + xorRightName + "/2); " +
+    xorPlaceName + "=" + xorPlaceName + "*2; end; return " + xorResultName + " end; ";
+
   const integrityGuard = integrityEnabled
     ? "local " + integrityHash1Name + "=17; local " + integrityHash2Name + "=29; " +
       "for " + integrityIndexName + "=1,#" + codeName + " do local " +
@@ -390,13 +404,14 @@ function makeVmHelper(
     : "";
 
   return (
-    "local " + unpackName + "=table.unpack; " +
+    "local " + unpackName + "=table.unpack or unpack; " +
+    xorFallback +
     "local function " + helperName + "(" + codeName + "," + constantsName + "," + functionName + "," +
-    expectedHash1Name + "," + expectedHash2Name + ") " +
+    keyName + "," + expectedHash1Name + "," + expectedHash2Name + ") " +
     integrityGuard +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
-    "local " + opcodeName + "=" + codeName + "[" + pcName + "]; " +
+    "local " + opcodeName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
     pcName + "=" + pcName + "+1; " +
     dispatch +
     "else error('Invalid VM opcode',0); end; end; " +
@@ -467,12 +482,16 @@ export function virtualizeConstantExpressions(
     if (expression.type === "CallExpression") {
       callableArgument = "," + renderCallable(expression.callee);
     }
+    const xorKey = 1 + (
+      makeRandom((seed ^ 0x51f15e) >>> 0)() % 255
+    );
+    const encodedInstructions = instructions.map((value) => value ^ xorKey);
     const [expectedHash1, expectedHash2] = integrityEnabled
-      ? checksumBytecode(instructions)
+      ? checksumBytecode(encodedInstructions)
       : [0, 0];
     const helperCall =
-      helperName + "({" + instructions.join(",") + "},{" +
-      constants.join(",") + "}" + callableArgument + "," +
+      helperName + "({" + encodedInstructions.join(",") + "},{" +
+      constants.join(",") + "}" + callableArgument + "," + xorKey + "," +
       expectedHash1 + "," + expectedHash2 + ")";
     const replacement = expression.type === "CallExpression"
       ? helperCall
