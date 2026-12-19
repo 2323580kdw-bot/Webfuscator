@@ -6,7 +6,7 @@ A browser-based Luau source transformation project.
 
 - **Browser UI:** TypeScript bundled to JavaScript with esbuild.
 - **Official syntax validation:** Roblox's official Luau C++ parser, compiled to WebAssembly with Emscripten.
-- **Source transformations:** TypeScript passes handle scope-aware local renaming, supported strings/numbers, junk generation, and an optional Roblox runtime sanity guard.
+- **Source transformations:** TypeScript passes handle scope-aware local renaming, supported strings/numbers, junk generation, and optional runtime checks.
 - **Build:** GitHub Actions checks out a pinned Luau source revision, compiles the parser module, runs tests, and generates the static browser assets.
 - **Runtime:** Input and output are processed locally in the browser. The WASM bridge parses source only; it does not execute user scripts.
 
@@ -20,9 +20,11 @@ The user does not need Rust, C++, CMake, or Emscripten installed locally. The ho
 - **Meme decoys:** one unique phrase is placed inside junk for ordinary scripts, and two for larger scripts (12 KB or 1,500+ tokens). The phrases occur only in junk blocks.
 - **Junk blocks:** compact, isolated single-local arithmetic/decoy expressions are inserted before a final top-level return when possible. The generator avoids throwaway table allocations.
 - **Anti-tamper:** enabled by default; inserts a randomized-name guard before the first executable statement. It validates core Luau/Roblox runtime APIs and checks that `RunService` can be obtained. If validation fails, it prints `Nice try.` and exits the protected script. The UI includes an opt-out toggle.
+- **Hook detection:** enabled by default; scans `_G` and, when available, `getfenv(0)` and `getfenv(1)` for common executor API indicators. It is a heuristic and can miss hooks that do not expose those indicators.
+- **Debug environment detection:** enabled by default and separately configurable. It checks for an active result from `debug.gethook()`, validates the result type from a `debug.getinfo()` function query when that API exists, checks for the presence of `debug.getconstant`, `debug.getprotos`, `debug.getconstants`, and `debug.dump`, and verifies that `tostring({})` returns a string. These are environment heuristics, not proof of tampering; runtime differences can cause false positives. The check does not disable or modify debugging APIs.
 - **CFG flattening:** opt-in experimental pass; only simple top-level `if/elseif/else` blocks with call-only branches are flattened into a state dispatcher. Branches containing local declarations, returns, loop control, nested statements, or comments are deliberately skipped.
 - **Experimental expression VM:** opt-in; translates supported side-effect-free numeric/boolean expression trees into a small bytecode stream executed by a generated Luau interpreter. The first version supports arithmetic, comparisons, unary minus and boolean negation only. It does not virtualize full scripts, calls, identifiers, closures, tables or control flow.
-- **Unified runtime guard:** anti-tamper and hook-indicator checks are inserted as one shared block. The hook scan checks `_G` and, when available, the environments returned by `getfenv(0)` and `getfenv(1)`. This can catch indicators hidden from only one environment table. It cannot prove that indicators were temporarily removed from every environment, and it does not disable or interfere with debugging or inspection tools.
+- **Unified runtime guard:** enabled runtime checks are inserted as one shared block. No debugger, inspection tool, or runtime API is disabled or modified.
 
 ## Parser validation
 
@@ -34,7 +36,7 @@ The transformation passes still use the current TypeScript parser for their sour
 
 This project targets **Luau**, not every Lua dialect or custom executor environment. Roblox global names and standard Luau libraries are kept intact, but arbitrary user-defined runtime APIs are not renamed when they are global references.
 
-String conversion remains limited to ASCII. Numeric conversion remains limited to safe integers. This is not a full VM-based obfuscator yet, and no client-side protection is unbreakable. These runtime checks are not cryptographic signatures. A modified client can alter or remove client-side checks, and the hook-environment scan can miss hooks that do not expose the listed globals. Roblox Luau does not provide a trusted API that reports whether Studio's debugger is attached, so the project does not claim reliable debugger detection. The checks do not disable debugging tools or attempt to evade analysis.
+String conversion remains limited to ASCII. Numeric conversion remains limited to safe integers. This is not a full VM-based obfuscator yet, and no client-side protection is unbreakable. These runtime checks are not cryptographic signatures. A modified client can alter or remove client-side checks. Roblox Luau does not provide a trusted API that proves whether Studio's debugger is attached, so the debug checks only inspect APIs exposed to the script and cannot guarantee debugger detection.
 
 ## Cloudflare Pages
 
