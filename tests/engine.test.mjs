@@ -21,7 +21,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
 
   assert.equal(result.renamedBindings, 1);
   assert.ok(result.code.startsWith("local "));
-  assert.ok(result.code.indexOf(".gethook;") < result.code.indexOf("return function(...)"));
+  assert.ok(result.code.indexOf('"gethook"') < result.code.indexOf("return function(...)"));
   assert.ok(result.code.includes("return function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
@@ -345,7 +345,8 @@ test("VM virtualizes eligible inner calls inside otherwise unsupported expressio
   });
 
   assert.equal(result.virtualizedExpressions, 1);
-  assert.ok(result.code.includes("math.floor"));
+  assert.ok(result.code.includes("math"));
+  assert.ok(result.code.includes('"floor"'));
   assert.ok(result.code.includes("Invalid VM opcode"));
   assert.notEqual(result.code, source);
 });
@@ -775,7 +776,7 @@ test("VM uses a different XOR key for each bytecode chunk", () => {
     vmVirtualization: true
   });
 
-  const keys = [...result.code.matchAll(/,sink,(\d+),\d+,\d+,\{/g)]
+  const keys = [...result.code.matchAll(/,([0-9]+),[0-9]+,[0-9]+,\{sink,(?:left|right)\}\)/g)]
     .map((match) => Number(match[1]));
   assert.equal(result.virtualizedExpressions, 2);
   assert.equal(keys.length, 2);
