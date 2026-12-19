@@ -101,8 +101,8 @@ export function obfuscateLuau(
     program = parse(code, { syntax: "luau" });
   }
 
-  // Experimental AST-to-bytecode pass. Only supported pure expressions are
-  // virtualized; global calls and unsupported syntax remain ordinary Luau.
+  // Experimental bytecode VM: supported constant expressions and simple
+  // direct calls with constant arguments become stack-machine instructions.
   if (options.vmVirtualization === true) {
     const vm = virtualizeConstantExpressions(code, program, seed);
     code = vm.code;
