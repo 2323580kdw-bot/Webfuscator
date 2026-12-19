@@ -64,6 +64,7 @@ const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
+const debugDetectionInput = getElement<HTMLInputElement>("debugDetection");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
 const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
@@ -104,6 +105,7 @@ obfuscateButton.addEventListener("click", async () => {
       junkBlocks,
       antiTamper: antiTamperInput.checked,
       hookDetection: hookDetectionInput.checked,
+      debugDetection: debugDetectionInput.checked,
       vmVirtualization: vmVirtualizationInput.checked,
       cfgFlattening: cfgFlatteningInput.checked
     });
@@ -126,7 +128,8 @@ obfuscateButton.addEventListener("click", async () => {
       result.virtualizedExpressions + " VM expressions · " +
       result.flattenedIfStatements + " CFG blocks · " +
       (result.antiTamperApplied ? "anti-tamper enabled" : "anti-tamper skipped") + " · " +
-      (result.hookDetectionApplied ? "hook detection enabled." : "hook detection skipped.");
+      (result.hookDetectionApplied ? "hook detection enabled" : "hook detection skipped") + " · " +
+      (result.debugDetectionApplied ? "debug detection enabled." : "debug detection skipped.");
   } catch (error) {
     outputInput.value = "";
     const message = error instanceof Error ? error.message : String(error);
