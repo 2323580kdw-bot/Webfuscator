@@ -27,7 +27,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
   assert.ok(!result.code.includes("print(score)"));
-  assert.equal(result.code.split("\n").length, source.split("\n").length + 3);
+  assert.equal(result.code.split("\n").length, source.split("\n").length + 5);
 });
 
 test("renames shadowed locals to different identifiers", () => {
@@ -223,7 +223,7 @@ test("CFG flattening supports branch-local declarations and compound assignments
   assert.ok(result.code.includes("until "));
 });
 
-test("CFG flattening skips branches with local declarations or control flow", () => {
+test("CFG flattening supports branch-local declarations and final returns", () => {
   const source = "if ready then local value = 1 else return end";
   const result = obfuscateLuau(source, {
     seed: 1920,
@@ -236,8 +236,11 @@ test("CFG flattening skips branches with local declarations or control flow", ()
     cfgFlattening: true
   });
 
-  assert.equal(result.flattenedIfStatements, 0);
-  assert.equal(result.code, wrapped(source));
+  assert.equal(result.flattenedIfStatements, 1);
+  assert.ok(result.code.includes("local value = 1"));
+  assert.ok(result.code.includes("return"));
+  assert.ok(result.code.includes("repeat "));
+  assert.ok(result.code.includes("until "));
 });
 
 test("CFG flattening leaves commented branches untouched", () => {
@@ -679,7 +682,7 @@ test("VM loads lexical values and preserves nil argument positions", () => {
   });
 
   assert.equal(result.virtualizedExpressions, 1);
-  assert.match(result.code, /,\{left,right,left\}\)/);
+  assert.match(result.code, /,\{sink,left,right,left\}\)/);
   assert.match(result.code, /\[[A-Za-z_][A-Za-z0-9_]*\]=nil;/);
   assert.ok(result.code.includes("table.unpack or unpack"));
 });
