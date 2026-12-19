@@ -10,6 +10,10 @@ const minimalOptions = {
   randomJunk: false
 };
 
+function wrapped(source) {
+  return "return function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end";
+}
+
 test("Anti-Tamper records optional debug API capabilities without blocking", () => {
   const source = "--!strict\nprint('hello')";
   const result = obfuscateLuau(source, minimalOptions);
@@ -17,7 +21,7 @@ test("Anti-Tamper records optional debug API capabilities without blocking", () 
   assert.equal(result.antiTamperApplied, true);
   assert.equal(result.debugDetectionApplied, true);
   assert.equal(result.hookDetectionApplied, false);
-  assert.ok(result.code.startsWith("--!strict\n"));
+  assert.ok(result.code.startsWith("return function(...)\n--!strict\n"));
 
   for (const api of [
     ".gethook", ".getinfo", ".getconstant",
@@ -61,7 +65,7 @@ test("Anti-Tamper can be disabled without changing otherwise untouched source", 
   assert.equal(result.antiTamperApplied, false);
   assert.equal(result.hookDetectionApplied, false);
   assert.equal(result.debugDetectionApplied, false);
-  assert.equal(result.code, source);
+  assert.equal(result.code, wrapped(source));
 });
 
 test("empty and comment-only files do not receive a runtime guard", () => {
@@ -70,7 +74,7 @@ test("empty and comment-only files do not receive a runtime guard", () => {
     assert.equal(result.antiTamperApplied, false);
     assert.equal(result.hookDetectionApplied, false);
     assert.equal(result.debugDetectionApplied, false);
-    assert.equal(result.code, source);
+    assert.equal(result.code, wrapped(source));
   }
 });
 
@@ -84,7 +88,7 @@ test("legacy Hook Detection option does not reject executor environments", () =>
 
   assert.equal(result.hookDetectionApplied, false);
   assert.equal(result.debugDetectionApplied, false);
-  assert.equal(result.code, source);
+  assert.equal(result.code, wrapped(source));
   assert.ok(!result.code.includes("hookfunction"));
   assert.ok(!result.code.includes("getgenv"));
 });
