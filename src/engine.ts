@@ -123,7 +123,8 @@ export function obfuscateLuau(
   // Install enabled checks as one shared runtime block.
   const antiTamperEnabled = options.antiTamper !== false;
   const hookDetectionEnabled = options.hookDetection !== false;
-  const debugDetectionEnabled = options.debugDetection !== false;
+  // Debug checks are opt-in because debug libraries differ between runtimes.
+  const debugDetectionEnabled = options.debugDetection === true;
   if (antiTamperEnabled || hookDetectionEnabled || debugDetectionEnabled) {
     const guarded = injectRuntimeProtectionGuard(code, seed, {
       antiTamper: antiTamperEnabled,
