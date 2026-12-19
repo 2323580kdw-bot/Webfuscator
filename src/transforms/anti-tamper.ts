@@ -25,8 +25,7 @@ export interface RuntimeProtectionOptions {
 }
 
 function makeRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  if (state === 0) state = 0x6d2b79f5;
+  let state = seed >>> 0 || 0x6d2b79f5;
   return () => {
     state ^= state << 13;
     state ^= state >>> 17;
@@ -35,32 +34,20 @@ function makeRandom(seed: number): () => number {
   };
 }
 
-function buildLineOffsets(source: string): number[] {
+function firstCodeOffset(source: string, tokens: PositionedToken[]): number | null {
+  const first = tokens.find((token) => token.type !== "EOF");
+  if (!first) return null;
+  const line = first.line?.start;
+  const column = first.column?.start;
   const offsets = [0];
-  for (let index = 0; index < source.length; index += 1) {
-    if (source[index] === "\n") offsets.push(index + 1);
+  for (let i = 0; i < source.length; i += 1) {
+    if (source[i] === "\n") offsets.push(i + 1);
   }
-  return offsets;
-}
-
-function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number | null {
-  const firstToken = tokens.find((token) => token.type !== "EOF");
-  if (!firstToken) return null;
-  const line = firstToken.line?.start;
-  const column = firstToken.column?.start;
-  const lineOffsets = buildLineOffsets(source);
-  const lineOffset = line === undefined ? undefined : lineOffsets[line - 1];
-
-  if (
-    lineOffset === undefined ||
-    column === undefined ||
-    !Number.isInteger(column) ||
-    column < 1
-  ) {
+  const base = line === undefined ? undefined : offsets[line - 1];
+  if (base === undefined || column === undefined || !Number.isInteger(column) || column < 1) {
     throw new Error("Could not locate the first Luau token for runtime guard insertion.");
   }
-
-  const offset = lineOffset + column - 1;
+  const offset = base + column - 1;
   if (offset < 0 || offset > source.length) {
     throw new Error("Runtime guard insertion position is outside the input.");
   }
@@ -69,135 +56,66 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 
 /** Returns false for empty or comment-only Luau source. */
 export function hasExecutableCode(source: string): boolean {
-  const tokens = tokenize(source) as PositionedToken[];
-  return findFirstCodeOffset(source, tokens) !== null;
+  return firstCodeOffset(source, tokenize(source) as PositionedToken[]) !== null;
 }
 
 /**
- * Builds guarded runtime probes.
+ * Compact runtime integrity guard.
  *
- * The optional debug APIs are invoked only inside pcall. When debug.getinfo can
- * inspect a function, a Lua implementation of an API is treated as a possible
- * wrapper. This is a heuristic: legitimate Lua implementations can look the
- * same, and native hook mechanisms may not be visible through debug metadata.
+ * Debug functions are called under pcall and their debug metadata is checked
+ * for Lua-level wrappers. This detects the test's Lua closures, not every
+ * native hook mechanism. Legitimate Lua implementations may produce the same
+ * metadata, so this remains an opt-in compatibility heuristic.
  */
 function buildRuntimeDiagnostics(
   nextName: () => string,
   antiTamperEnabled: boolean,
   hookDetectionEnabled: boolean
 ): string {
-  const environmentName = nextName();
-  const debugLibraryName = nextName();
-  const maskName = nextName();
-  const tostringName = nextName();
-  const tostringOkName = nextName();
-  const tostringValueName = nextName();
-  const checkOkName = nextName();
-  const detectedMaskName = nextName();
-  const probeName = nextName();
-  const probeValueName = nextName();
-  const getInfoName = nextName();
+  const [
+    env, dbg, info, mask, fn, ok, meta, tostringFn, tostringOk, tostringValue,
+    names, index, checkFn
+  ] = Array.from({ length: 13 }, () => nextName());
 
-  const debugApis = [
-    "gethook",
-    "getinfo",
-    "getconstant",
-    "getprotos",
-    "getconstants",
-    "dump"
-  ];
-
-  const apiChecks = hookDetectionEnabled
-    ? debugApis.map((api, index) => {
-        const functionName = nextName();
-        const callOkName = nextName();
-        const infoOkName = nextName();
-        const infoValueName = nextName();
-        const args =
-          api === "gethook"
-            ? ""
-            : api === "getinfo"
-              ? probeName + ',"S"'
-              : api === "getconstant"
-                ? probeName + ",1"
-                : probeName;
-
-        return (
-          "local " + functionName + "=" + debugLibraryName + "." + api + "; " +
-          'if type(' + functionName + ')=="function" then ' +
-          "local " + callOkName + "=pcall(" + functionName +
-          (args ? "," + args : "") + "); " +
-          'if type(' + getInfoName + ')=="function" then ' +
-          "local " + infoOkName + "," + infoValueName + "=pcall(" +
-          getInfoName + "," + functionName + ',"S"); ' +
-          "if " + infoOkName + ' and type(' + infoValueName +
-          ')=="table" and ' + infoValueName + '.what=="Lua" then ' +
-          maskName + "=" + maskName + "+" + (1 << index) + "; end; end; " +
-          "end; "
-        );
-      }).join("")
+  const apiList = hookDetectionEnabled
+    ? 'local ' + names + '={"gethook","getinfo","getconstant","getprotos","getconstants","dump"}; ' +
+      'for ' + index + '=1,#' + names + ' do local ' + fn + '=' + dbg +
+      '[' + names + '[' + index + ']]; if type(' + fn + ')=="function" then ' +
+      'pcall(' + fn + '); ' + checkFn + '(' + fn + '); end; end; ' +
+      checkFn + '(getfenv); ' + checkFn + '(' + tostringFn + '); '
     : "";
 
-  const globalChecks = hookDetectionEnabled
-    ? (() => {
-        const getfenvInfoOk = nextName();
-        const getfenvInfo = nextName();
-        const tostringInfoOk = nextName();
-        const tostringInfo = nextName();
-        return (
-          'if type(' + getInfoName + ')=="function" then ' +
-          'if type(getfenv)=="function" then local ' + getfenvInfoOk + "," +
-          getfenvInfo + "=pcall(" + getInfoName +
-          ',getfenv,"S"); if ' + getfenvInfoOk + ' and type(' + getfenvInfo +
-          ')=="table" and ' + getfenvInfo + '.what=="Lua" then ' +
-          maskName + "=" + maskName + "+64; end; end; " +
-          'if type(' + tostringName + ')=="function" then local ' +
-          tostringInfoOk + "," + tostringInfo + "=pcall(" + getInfoName +
-          "," + tostringName + ',"S"); if ' + tostringInfoOk + ' and type(' +
-          tostringInfo + ')=="table" and ' + tostringInfo +
-          '.what=="Lua" then ' + maskName + "=" + maskName + "+128; end; end; end; "
-        );
-      })()
+  const hookProbe = hookDetectionEnabled
+    ? 'local function ' + checkFn + '(' + fn + ') if type(' + fn +
+      ')=="function" and type(' + info + ')=="function" then local ' + ok +
+      ',' + meta + '=pcall(' + info + ',' + fn + ',"S"); if ' + ok +
+      ' and type(' + meta + ')=="table" and ' + meta + '.what=="Lua" then ' +
+      mask + '=' + mask + '+1; end; end; end; ' +
+      apiList
     : "";
 
-  const environmentProbe =
-    "local " + environmentName +
-    '=(type(getfenv)=="function" and getfenv()) or _G; ' +
-    "local " + debugLibraryName + "=(type(" + environmentName +
-    ')=="table" and ' + environmentName + ".debug) or debug; " +
-    "local " + maskName + "=0; " +
-    "local function " + probeName + "() local " + probeValueName +
-    '="runtime-probe"; return ' + probeValueName + " end; " +
-    "local " + getInfoName + "=(type(" + debugLibraryName +
-    ')=="table" and ' + debugLibraryName + ".getinfo) or nil; ";
-
-  const tostringProbe =
-    "local " + tostringName + "=(type(" + environmentName +
-    ')=="table" and ' + environmentName + ".tostring) or tostring; " +
-    "local " + tostringOkName + "," + tostringValueName +
-    "=pcall(" + tostringName + ',{}); ' +
-    (antiTamperEnabled
-      ? "if not " + tostringOkName + ' or type(' + tostringValueName +
-        ')~="string" then ' + maskName + "=" + maskName + "+512; end; "
-      : "");
+  const baseProbe = antiTamperEnabled
+    ? 'local ' + tostringFn + '=(type(' + env + ')=="table" and ' + env +
+      '.tostring) or tostring; local ' + tostringOk + ',' + tostringValue +
+      '=pcall(' + tostringFn + ',{}); if not ' + tostringOk + ' or type(' +
+      tostringValue + ')~="string" then ' + mask + '=' + mask + '+512; end; '
+    : 'local ' + tostringFn + '=(type(' + env + ')=="table" and ' + env +
+      '.tostring) or tostring; ';
 
   return (
-    "do local " + checkOkName + "," + detectedMaskName + "=pcall(function() " +
-    environmentProbe +
-    tostringProbe +
-    (hookDetectionEnabled ? apiChecks + globalChecks : "") +
-    "return " + maskName + " end); " +
-    "if not " + checkOkName + ' or type(' + detectedMaskName +
-    ')~="number" or ' + detectedMaskName +
-    '~=0 then error("VM: runtime integrity check failed",0); end; end;'
+    'do local ' + env + '=(type(getfenv)=="function" and getfenv()) or _G; ' +
+    'local ' + dbg + '=(type(' + env + ')=="table" and ' + env + '.debug) or debug; ' +
+    'local ' + info + '=(type(' + dbg + ')=="table" and ' + dbg + '.getinfo) or nil; ' +
+    'local ' + mask + '=0; ' +
+    baseProbe +
+    hookProbe +
+    'if ' + mask + '~=0 then error("VM: runtime integrity check failed",0); end; end;'
   );
 }
 
 /**
- * Inserts a runtime guard before the first executable statement.
- * The engine applies this to the final returned-function wrapper, so the guard
- * runs when the generated chunk is loaded rather than when its returned
- * function is later invoked.
+ * Inserts the runtime guard before the first executable statement.
+ * The engine applies it to the final wrapper, so it runs at chunk load.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
@@ -218,8 +136,8 @@ export function injectRuntimeProtectionGuard(
   }
 
   const tokens = tokenize(source) as PositionedToken[];
-  const insertionOffset = findFirstCodeOffset(source, tokens);
-  if (insertionOffset === null) {
+  const offset = firstCodeOffset(source, tokens);
+  if (offset === null) {
     return {
       code: source,
       applied: false,
@@ -238,7 +156,6 @@ export function injectRuntimeProtectionGuard(
     makeRandom((seed ^ 0x71c3a5d9) >>> 0),
     usedNames
   );
-
   const guard = buildRuntimeDiagnostics(
     nextName,
     antiTamperEnabled,
@@ -246,7 +163,7 @@ export function injectRuntimeProtectionGuard(
   );
 
   return {
-    code: source.slice(0, insertionOffset) + guard + "\n" + source.slice(insertionOffset),
+    code: source.slice(0, offset) + guard + "\n" + source.slice(offset),
     applied: true,
     antiTamperApplied: antiTamperEnabled,
     hookDetectionApplied: hookDetectionEnabled,
@@ -254,7 +171,6 @@ export function injectRuntimeProtectionGuard(
   };
 }
 
-// Keep the old single-check API available to existing imports.
 export function injectAntiTamperGuard(source: string, seed: number): AntiTamperResult {
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: true,
