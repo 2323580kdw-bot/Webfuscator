@@ -2,7 +2,7 @@ import { parse } from "luau-parser";
 import { renameLocalBindings } from "./transforms/rename-locals";
 import { transformLiterals } from "./transforms/literals";
 import { insertHarmlessJunk } from "./transforms/junk";
-import { injectAntiTamperGuard } from "./transforms/anti-tamper";
+import { injectAntiTamperGuard, injectHookDetectionGuard } from "./transforms/anti-tamper";
 
 export interface ObfuscationOptions {
   renameLocals?: boolean;
@@ -11,6 +11,7 @@ export interface ObfuscationOptions {
   memeDecoys?: boolean;
   junkBlocks?: number;
   antiTamper?: boolean;
+  hookDetection?: boolean;
   seed?: number;
 }
 
@@ -22,6 +23,7 @@ export interface ObfuscationResult {
   memeExpressions: number;
   insertedJunkBlocks: number;
   antiTamperApplied: boolean;
+  hookDetectionApplied: boolean;
 }
 
 function createSeed(): number {
@@ -55,6 +57,7 @@ export function obfuscateLuau(
   let memeExpressions = 0;
   let insertedJunkBlocks = 0;
   let antiTamperApplied = false;
+  let hookDetectionApplied = false;
 
   // Literal rewriting runs against original scopes, before local renaming.
   // Number expressions are independent from meme/junk generation.
@@ -98,6 +101,12 @@ export function obfuscateLuau(
     antiTamperApplied = guarded.applied;
   }
 
+  if (options.hookDetection !== false) {
+    const detected = injectHookDetectionGuard(code, seed);
+    code = detected.code;
+    hookDetectionApplied = detected.applied;
+  }
+
   // Fail closed: every generated result must remain syntactically valid Luau.
   parse(code, { syntax: "luau" });
 
@@ -108,6 +117,7 @@ export function obfuscateLuau(
     obfuscatedNumbers,
     memeExpressions,
     insertedJunkBlocks,
-    antiTamperApplied
+    antiTamperApplied,
+    hookDetectionApplied
   };
 }
