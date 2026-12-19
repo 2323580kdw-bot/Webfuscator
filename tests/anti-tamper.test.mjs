@@ -41,11 +41,11 @@ test("Anti-Tamper consumes debug capability results and enforces the runtime gua
   assert.ok(!result.code.includes("getgenv"));
   assert.ok(!result.code.includes("hookfunction"));
   assert.ok(!/\.gethook\s*\(/.test(result.code));
-  assert.ok(result.code.indexOf("do pcall(") > result.code.indexOf("--!strict"));
+  assert.ok(result.code.indexOf("do local ") > result.code.indexOf("--!strict"));
   assert.ok(result.code.length - wrapped(source).length < 900, "runtime diagnostic grew unexpectedly");
 });
 
-test("getfenv falls back to _G and optional API absence is not a standalone rejection", () => {
+test("getfenv falls back to _G and failed probes reach the integrity decision", () => {
   const result = obfuscateLuau("print('executor-compatible')", minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
