@@ -20,7 +20,8 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   const result = obfuscateLuau(source, { seed: 12345 });
 
   assert.equal(result.renamedBindings, 1);
-  assert.ok(result.code.startsWith("do local "));
+  assert.ok(result.code.startsWith("local "));
+  assert.ok(result.code.indexOf(".gethook;") < result.code.indexOf("return function(...)"));
   assert.ok(result.code.includes("return function(...)\n--!strict\r\n-- keep this comment\r\n"));
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
@@ -800,7 +801,7 @@ test("wraps every generated chunk in a returned vararg function", () => {
     cfgFlattening: false
   });
 
-  assert.ok(result.code.startsWith("do local "));
+  assert.ok(result.code.startsWith("return function(...)\n"));
   assert.ok(result.code.indexOf("return function(...)") > 0);
   assert.ok(result.code.includes("local function relay(...)"));
   assert.ok(result.code.includes("return relay(1, 2, 3)"));
