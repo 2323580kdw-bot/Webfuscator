@@ -14,32 +14,35 @@ function wrapped(source) {
   return "return(function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end)(...)";
 }
 
-test("Anti-Tamper checks executor debug APIs before user code", () => {
-  const result = obfuscateLuau("--!strict\nprint('hello')", minimalOptions);
+test("Anti-Tamper sanity guard runs at the start of the WOBF wrapper", () => {
+  const source = "--!strict\nprint('hello')";
+  const result = obfuscateLuau(source, minimalOptions);
 
   assert.equal(result.antiTamperApplied, true);
-  assert.equal(result.debugDetectionApplied, true);
-  assert.equal(result.hookDetectionApplied, true);
-  assert.ok(result.code.includes('type(debug.getinfo)=="function"'));
-  assert.ok(result.code.includes('type(debug.gethook)=="function"'));
-  assert.ok(result.code.includes('type(debug.getconstant)=="function"'));
-  assert.ok(result.code.includes('type(debug.getconstants)=="function"'));
-  assert.ok(result.code.includes("pcall(getfenv,0)"));
-  assert.ok(result.code.includes('print("Nice try!")'));
+  assert.equal(result.debugDetectionApplied, false);
+  assert.equal(result.hookDetectionApplied, false);
+  assert.ok(result.code.startsWith("return(function(...)\n"));
+  assert.ok(result.code.indexOf("return(function(...)") <
+    result.code.indexOf("VM: runtime integrity check failed"));
+  assert.ok(result.code.includes("return(function(...)\n--!strict\n"));
   assert.ok(result.code.includes("pcall(tostring,{})"));
-  assert.ok(result.code.indexOf("Nice try!") < result.code.indexOf("print('hello')"));
-  assert.ok(result.code.startsWith("return(function(...)\n--!strict\n"));
+  assert.ok(result.code.includes('error("VM: runtime integrity check failed",0)'));
+  assert.ok(!result.code.includes("gethook"));
+  assert.ok(!result.code.includes("getconstants"));
+  assert.ok(!result.code.includes('.what=="Lua"'));
+  assert.ok(!result.code.includes('print("Nice try!")'));
+  assert.ok(result.code.length - wrapped(source).length < 700,
+    "runtime sanity guard grew unexpectedly");
 });
 
-test("debug inspection API family is included in the guard", () => {
-  const code = obfuscateLuau("print('probe')", minimalOptions).code;
-  for (const name of [
-    "getinfo", "gethook", "getconstant", "getconstants",
-    "getupvalue", "getupvalues", "getproto", "getprotos",
-    "getstack", "getregistry", "getlocal", "getlocals"
-  ]) {
-    assert.ok(code.includes("debug." + name), "missing debug." + name);
-  }
+test("runtime sanity probe uses pcall result and preserves error() failure behavior", () => {
+  const result = obfuscateLuau("print('probe')", minimalOptions);
+  const code = result.code;
+
+  assert.ok(code.includes("pcall(tostring,{})"));
+  assert.match(code, /if not [A-Za-z_][A-Za-z0-9_]* or type\([A-Za-z_][A-Za-z0-9_]*\)~="string" then error\("VM: runtime integrity check failed",0\); end/);
+  assert.ok(!code.includes("pcall(gethook"));
+  assert.ok(!code.includes("debug.getinfo"));
 });
 
 test("Anti-Tamper remains opt-in and disabled output is untouched", () => {
@@ -64,4 +67,35 @@ test("empty and comment-only files do not receive a runtime guard", () => {
     assert.equal(result.debugDetectionApplied, false);
     assert.equal(result.code, wrapped(source));
   }
+});
+
+test("legacy hookDetection option does not inject unreliable debug metadata probes", () => {
+  const source = "print('executor-compatible')";
+  const result = obfuscateLuau(source, {
+    ...minimalOptions,
+    antiTamper: false,
+    hookDetection: true
+  });
+
+  assert.equal(result.antiTamperApplied, false);
+  assert.equal(result.hookDetectionApplied, false);
+  assert.equal(result.debugDetectionApplied, false);
+  assert.equal(result.code, wrapped(source));
+  assert.ok(!result.code.includes('"gethook"'));
+  assert.ok(!result.code.includes('.what=="Lua"'));
+});
+
+test("base Anti-Tamper remains enabled without debug API probes", () => {
+  const result = obfuscateLuau("print('base guard')", {
+    ...minimalOptions,
+    antiTamper: true,
+    hookDetection: false
+  });
+
+  assert.equal(result.antiTamperApplied, true);
+  assert.equal(result.hookDetectionApplied, false);
+  assert.equal(result.debugDetectionApplied, false);
+  assert.ok(result.code.includes("pcall(tostring,{})"));
+  assert.ok(result.code.includes("VM: runtime integrity check failed"));
+  assert.ok(!result.code.includes('"gethook"'));
 });
