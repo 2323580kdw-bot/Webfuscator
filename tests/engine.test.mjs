@@ -185,6 +185,36 @@ test("CFG flattening converts simple top-level call-only branches", () => {
   assert.ok(result.code.includes("if ready then"));
 });
 
+test("CFG flattening supports branch-local declarations and compound assignments", () => {
+  const source = [
+    "local total = 1",
+    "if ready then",
+    "  local factor = 2",
+    "  total += factor",
+    "else",
+    '  local marker = "-- this is a string, not a comment"',
+    "  total = total + 3",
+    "end",
+    "return total"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 1923,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    cfgFlattening: true
+  });
+
+  assert.equal(result.flattenedIfStatements, 1);
+  assert.ok(result.code.includes("local factor = 2"));
+  assert.ok(result.code.includes("total += factor"));
+  assert.ok(result.code.includes("local marker ="));
+  assert.ok(result.code.includes("return total"));
+  assert.ok(!result.code.includes("if ready then"));
+});
+
 test("CFG flattening skips branches with local declarations or control flow", () => {
   const source = "if ready then local value = 1 else return end";
   const result = obfuscateLuau(source, {
@@ -250,7 +280,10 @@ test("bytecode VM virtualizes simple direct calls and encrypts their string argu
   });
 
   assert.equal(result.virtualizedExpressions, 1);
-  assert.ok(result.code.includes("table.unpack"));
+  assert.ok(result.code.includes("table.unpack or unpack"));
+  assert.ok(result.code.includes("(bit32 and bit32.bxor) or (bit and bit.bxor)"));
+  assert.ok(result.code.includes("bit32.bxor"));
+
   assert.match(result.code, /[A-Za-z_][A-Za-z0-9_]*\(\{[0-9,]+\},\{/);
   assert.ok(result.code.includes("string.char,table.concat"));
   assert.ok(result.encryptedStrings >= 1);
