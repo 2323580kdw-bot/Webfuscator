@@ -62,50 +62,72 @@ function toOffset(
   return offset;
 }
 
-function isCallOnly(block: Block): boolean {
-  return block.statements.every((statement) => statement.type === "CallStatement");
+function isSimpleBlock(block: Block): boolean {
+  return block.statements.every((statement) =>
+    statement.type === "CallStatement" || statement.type === "AssignmentStatement"
+  );
 }
 
-function printCalls(statements: Statement[]): string {
+function printSimpleStatements(statements: Statement[]): string {
   return statements
     .map((statement) => print(statement, { compact: true }))
     .join("; ");
 }
 
-function flattenIf(statement: IfStatement, nextName: () => string): string {
+function flattenIf(
+  statement: IfStatement,
+  nextName: () => string,
+  random: () => number
+): string {
   const stateName = nextName();
   const branchCount = statement.clauses.length + (statement.alternate ? 1 : 0);
+  const branchIds: number[] = [];
+  const usedIds = new Set<number>();
+
+  while (branchIds.length < branchCount) {
+    const id = 1000 + (random() % 900000);
+    if (!usedIds.has(id)) {
+      usedIds.add(id);
+      branchIds.push(id);
+    }
+  }
 
   const selectParts = statement.clauses.map((clause, index) => {
     const keyword = index === 0 ? "if " : "elseif ";
     return keyword + print(clause.condition, { compact: true }) +
-      " then " + stateName + "=" + (index + 1) + " ";
+      " then " + stateName + "=" + branchIds[index] + " ";
   });
 
   selectParts.push(
     statement.alternate
-      ? "else " + stateName + "=" + branchCount + " "
+      ? "else " + stateName + "=" + branchIds[branchIds.length - 1] + " "
       : "else " + stateName + "=0 "
   );
 
-  const dispatchParts: string[] = [];
-  statement.clauses.forEach((clause, index) => {
-    const body = printCalls(clause.body.statements);
-    const keyword = index === 0 ? "if " : "elseif ";
-    dispatchParts.push(
-      keyword + stateName + "==" + (index + 1) + " then " +
-      body + "; " + stateName + "=0 "
-    );
-  });
+  const dispatchEntries = statement.clauses.map((clause, index) => ({
+    id: branchIds[index],
+    statements: clause.body.statements
+  }));
 
   if (statement.alternate) {
-    const body = printCalls(statement.alternate.statements);
-    const keyword = dispatchParts.length === 0 ? "if " : "elseif ";
-    dispatchParts.push(
-      keyword + stateName + "==" + branchCount + " then " +
-      body + "; " + stateName + "=0 "
-    );
+    dispatchEntries.push({
+      id: branchIds[branchIds.length - 1],
+      statements: statement.alternate.statements
+    });
   }
+
+  for (let index = dispatchEntries.length - 1; index > 0; index -= 1) {
+    const swapIndex = random() % (index + 1);
+    [dispatchEntries[index], dispatchEntries[swapIndex]] =
+      [dispatchEntries[swapIndex], dispatchEntries[index]];
+  }
+
+  const dispatchParts = dispatchEntries.map((entry, index) => {
+    const body = printSimpleStatements(entry.statements);
+    const keyword = index === 0 ? "if " : "elseif ";
+    return keyword + stateName + "==" + entry.id + " then " +
+      body + "; " + stateName + "=0 ";
+  });
 
   return (
     "do local " + stateName + "; " +
@@ -134,14 +156,15 @@ export function flattenSimpleIfStatements(
       .map((token) => token.value)
   );
   const nextName = createUniqueNameGenerator(makeRandom(seed ^ 0xa17f33), usedNames);
+  const random = makeRandom(seed ^ 0x5e2d58);
   const edits: Edit[] = [];
 
   for (const statement of program.body.statements) {
     if (statement.type !== "IfStatement") continue;
     const candidate = statement as IfStatement;
 
-    if (!candidate.clauses.every((clause) => isCallOnly(clause.body))) continue;
-    if (candidate.alternate && !isCallOnly(candidate.alternate)) continue;
+    if (!candidate.clauses.every((clause) => isSimpleBlock(clause.body))) continue;
+    if (candidate.alternate && !isSimpleBlock(candidate.alternate)) continue;
 
     const start = toOffset(candidate, "start", offsets, source.length);
     const end = toOffset(candidate, "end", offsets, source.length);
@@ -153,7 +176,7 @@ export function flattenSimpleIfStatements(
     edits.push({
       start,
       end,
-      replacement: flattenIf(candidate, nextName)
+      replacement: flattenIf(candidate, nextName, random)
     });
   }
 
