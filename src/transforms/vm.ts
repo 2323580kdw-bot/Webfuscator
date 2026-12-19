@@ -74,13 +74,15 @@ function makeRandom(seed: number): () => number {
 
 function createOpcodeMap(seed: number): OpcodeMap {
   const random = makeRandom(seed);
-  const values = Array.from({ length: OPCODE_NAMES.length }, (_, index) => index + 1);
-  for (let index = values.length - 1; index > 0; index -= 1) {
-    const swapIndex = random() % (index + 1);
-    [values[index], values[swapIndex]] = [values[swapIndex], values[index]];
-  }
   const map = {} as OpcodeMap;
-  OPCODE_NAMES.forEach((name, index) => { map[name] = values[index]; });
+  const assigned = new Set<number>();
+  // Per-build sparse 16-bit opcodes avoid the recognizable 1..N range.
+  for (const name of OPCODE_NAMES) {
+    let value = 0;
+    do { value = 257 + (random() % 65279); } while (assigned.has(value));
+    assigned.add(value);
+    map[name] = value;
+  }
   return map;
 }
 
@@ -469,19 +471,20 @@ function makeVmHelper(
     argumentIndexName, integrityHash1Name, integrityHash2Name,
     integrityIndexName, integrityValueName, expectedHash1Name, expectedHash2Name,
     xorName, xorLeftName, xorRightName, xorResultName, xorPlaceName,
-    xorLeftBitName, xorRightBitName, keyName
-  ] = Array.from({ length: 26 }, () => nextName());
+    xorLeftBitName, xorRightBitName, keyName, saltName, decodeName,
+    decodedInputName
+  ] = Array.from({ length: 29 }, () => nextName());
 
   const handlers: string[] = [
     "(" + opcodeName + "==" + opcode.PUSH_CONSTANT + " or " +
       opcodeName + "==" + opcode.LOAD_STRING + ") then local " +
-      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      rightName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
       pcName + "=" + pcName + "+1; " + topName + "=" + topName + "+1; " +
       stackName + "[" + topName + "]=" + constantsName + "[" + rightName + "]; ",
     opcodeName + "==" + opcode.PUSH_NIL + " then " +
       topName + "=" + topName + "+1; " + stackName + "[" + topName + "]=nil; ",
     opcodeName + "==" + opcode.LOAD_EXTERNAL + " then local " +
-      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      rightName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
       pcName + "=" + pcName + "+1; " + topName + "=" + topName + "+1; " +
       stackName + "[" + topName + "]=" + externalValuesName + "[" + rightName + "]; ",
     opcodeName + "==" + opcode.NEW_TABLE + " then " +
@@ -504,20 +507,20 @@ function makeVmHelper(
       stackName + "[" + topName + "-1]=nil; " +
       topName + "=" + topName + "-2; ",
     opcodeName + "==" + opcode.JUMP + " then " +
-      pcName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); ",
+      pcName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); ",
     opcodeName + "==" + opcode.JUMP_IF_FALSE + " then local " +
-      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      rightName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
       pcName + "=" + pcName + "+1; local " + argumentIndexName + "=" +
       stackName + "[" + topName + "]; " + stackName + "[" + topName + "]=nil; " +
       topName + "=" + topName + "-1; if not " + argumentIndexName + " then " +
       pcName + "=" + rightName + "; end; ",
     opcodeName + "==" + opcode.JUMP_IF_FALSE_KEEP + " then local " +
-      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      rightName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
       pcName + "=" + pcName + "+1; if not " + stackName + "[" + topName + "] then " +
       pcName + "=" + rightName + "; else " + stackName + "[" + topName + "]=nil; " +
       topName + "=" + topName + "-1; end; ",
     opcodeName + "==" + opcode.JUMP_IF_TRUE_KEEP + " then local " +
-      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      rightName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
       pcName + "=" + pcName + "+1; if " + stackName + "[" + topName + "] then " +
       pcName + "=" + rightName + "; else " + stackName + "[" + topName + "]=nil; " +
       topName + "=" + topName + "-1; end; "
@@ -556,7 +559,7 @@ function makeVmHelper(
   );
   handlers.push(
     opcodeName + "==" + opcode.CALL + " then " +
-    "local " + argumentCountName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+    "local " + argumentCountName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
     pcName + "=" + pcName + "+1; local " + argumentsName + "={}; " +
     "for " + argumentIndexName + "=" + argumentCountName + ",1,-1 do " +
     argumentsName + "[" + argumentIndexName + "]=" + stackName + "[" + topName + "]; " +
@@ -601,19 +604,22 @@ function makeVmHelper(
     : "";
 
   return (
+    "local " + helperName + "=(function() " +
     "local " + unpackName + "=table.unpack or unpack; " +
     xorFallback +
-    "local function " + helperName + "(" + codeName + "," + constantsName + "," +
-    keyName + "," + expectedHash1Name + "," + expectedHash2Name + "," +
+    "return function(" + codeName + "," + constantsName + "," +
+    keyName + "," + saltName + "," + expectedHash1Name + "," + expectedHash2Name + "," +
     externalValuesName + ") " +
+    "local function " + decodeName + "(" + decodedInputName + ") return " +
+    xorName + "(" + decodedInputName + "," + keyName + ")-" + saltName + "; end; " +
     integrityGuard +
     "local " + stackName + "={}; local " + topName + "=0; local " + pcName + "=1; " +
     "while " + pcName + "<=#" + codeName + " do " +
-    "local " + opcodeName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+    "local " + opcodeName + "=" + decodeName + "(" + codeName + "[" + pcName + "]); " +
     pcName + "=" + pcName + "+1; " +
     dispatch +
     "else error('Invalid VM opcode',0); end; end; " +
-    "return " + stackName + "[" + topName + "]; end; "
+    "return " + stackName + "[" + topName + "]; end; end)(); "
   );
 }
 function applyEdits(source: string, edits: SourceEdit[]): string {
@@ -660,7 +666,7 @@ export function virtualizeConstantExpressions(
     makeRandom((seed ^ 0x4f1bbcdc) >>> 0),
     usedNames
   );
-  const helperName = nextName();
+  const helperName = usedNames.has("_msec") ? nextName() : "_msec";
   usedNames.add(helperName);
   const nextXorRandom = makeRandom((seed ^ 0x51f15e) >>> 0);
 
@@ -678,13 +684,14 @@ export function virtualizeConstantExpressions(
     const externalValues: string[] = [];
     compileExpression(expression, instructions, constants, externalValues, opcode);
     const xorKey = 1 + (nextXorRandom() % 255);
-    const encodedInstructions = instructions.map((value) => value ^ xorKey);
+    const additiveKey = 1 + (nextXorRandom() % 4095);
+    const encodedInstructions = instructions.map((value) => (value + additiveKey) ^ xorKey);
     const [expectedHash1, expectedHash2] = integrityEnabled
       ? checksumBytecode(encodedInstructions)
       : [0, 0];
     const helperCall =
       helperName + "({" + encodedInstructions.join(",") + "},{" +
-      constants.join(",") + "}," + xorKey + "," +
+      constants.join(",") + "}," + xorKey + "," + additiveKey + "," +
       expectedHash1 + "," + expectedHash2 + ",{" + externalValues.join(",") + "})";
     const replacement = expression.type === "CallExpression"
       ? helperCall
