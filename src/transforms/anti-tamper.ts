@@ -22,7 +22,6 @@ export interface RuntimeProtectionResult extends AntiTamperResult {
 export interface RuntimeProtectionOptions {
   antiTamper?: boolean;
   hookDetection?: boolean;
-  debugDetection?: boolean;
 }
 
 function makeRandom(seed: number): () => number {
@@ -70,9 +69,9 @@ function findFirstCodeOffset(source: string, tokens: PositionedToken[]): number 
 
 /**
  * Inserts one shared runtime guard. These checks are heuristics, not trusted
- * attestation. Runtime API availability can vary by Luau environment, so
- * debug checks are opt-in at the API level and independently configurable.
- * No debugger, inspection tool, or runtime API is disabled or modified.
+ * attestation. Debug API checks are grouped with Anti-Tamper because their
+ * availability varies by Luau environment. No debugger, inspection tool, or
+ * runtime API is disabled or modified.
  */
 export function injectRuntimeProtectionGuard(
   source: string,
@@ -81,9 +80,8 @@ export function injectRuntimeProtectionGuard(
 ): RuntimeProtectionResult {
   const antiTamperEnabled = options.antiTamper === true;
   const hookDetectionEnabled = options.hookDetection === true;
-  const debugDetectionEnabled = options.debugDetection === true;
 
-  if (!antiTamperEnabled && !hookDetectionEnabled && !debugDetectionEnabled) {
+  if (!antiTamperEnabled && !hookDetectionEnabled) {
     return {
       code: source,
       applied: false,
@@ -191,7 +189,7 @@ export function injectRuntimeProtectionGuard(
     );
   }
 
-  if (debugDetectionEnabled) {
+  if (antiTamperEnabled) {
     const analysisApiChecks = [
       "getconstant", "getprotos", "getconstants", "dump"
     ]
@@ -231,7 +229,7 @@ export function injectRuntimeProtectionGuard(
     applied: true,
     antiTamperApplied: antiTamperEnabled,
     hookDetectionApplied: hookDetectionEnabled,
-    debugDetectionApplied: debugDetectionEnabled
+    debugDetectionApplied: antiTamperEnabled
   };
 }
 
@@ -240,7 +238,6 @@ export function injectAntiTamperGuard(source: string, seed: number): AntiTamperR
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: true,
     hookDetection: false,
-    debugDetection: false
   });
   return { code: result.code, applied: result.antiTamperApplied };
 }
@@ -249,7 +246,6 @@ export function injectHookDetectionGuard(source: string, seed: number): AntiTamp
   const result = injectRuntimeProtectionGuard(source, seed, {
     antiTamper: false,
     hookDetection: true,
-    debugDetection: false
   });
   return { code: result.code, applied: result.hookDetectionApplied };
 }
