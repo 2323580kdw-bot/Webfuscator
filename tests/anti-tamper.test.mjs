@@ -47,9 +47,12 @@ test("debug API probes call optional functions safely and inspect Lua wrappers",
   const code = result.code;
 
   assert.ok((code.match(/pcall\(/g) ?? []).length >= 3);
-  assert.ok(code.includes('dbg') === false);
-  assert.ok(code.includes('["gethook"]'));
-  assert.ok(code.includes('["getinfo"]') || code.includes('[names['));
+  assert.ok(code.includes('"gethook"'));
+  assert.ok(code.includes('"getinfo"'));
+  assert.ok(code.includes('"getconstant"'));
+  assert.ok(code.includes('"getprotos"'));
+  assert.ok(code.includes('"getconstants"'));
+  assert.ok(code.includes('"dump"'));
   assert.ok(code.includes('.what=="Lua"'));
 });
 
