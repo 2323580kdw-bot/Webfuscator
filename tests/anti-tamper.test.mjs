@@ -44,7 +44,7 @@ test("getfenv falls back to _G and optional API absence is not a standalone reje
 
   assert.equal(result.antiTamperApplied, true);
   assert.equal(result.debugDetectionApplied, true);
-  assert.ok(result.code.includes('(type(getfenv) == "function" and getfenv()) or _G'));
+  assert.match(result.code, /type\(getfenv\)=="function" and getfenv\(\)\) or _G/);
   assert.ok(!result.code.includes("return end"));
   assert.ok(!result.code.includes("error("));
   assert.ok(!result.code.includes("Nice try."));
