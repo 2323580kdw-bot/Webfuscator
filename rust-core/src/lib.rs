@@ -75,9 +75,134 @@ pub fn analyze_luau_json(source: &str) -> String {
     })
 }
 
+
+struct JunkRng {
+    state: u32,
+}
+
+impl JunkRng {
+    fn new(seed: u32) -> Self {
+        let state = if seed == 0 { 0x9e37_79b9 } else { seed };
+        Self { state }
+    }
+
+    fn next(&mut self) -> u32 {
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 17;
+        self.state ^= self.state << 5;
+        self.state
+    }
+
+    fn range(&mut self, minimum: u32, maximum: u32) -> u32 {
+        minimum + (self.next() % (maximum - minimum + 1))
+    }
+
+    fn identifier(&mut self) -> String {
+        const FIRST: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const REST: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        let length = self.range(7, 18) as usize;
+        let mut output = String::with_capacity(length);
+        output.push(FIRST[(self.next() as usize) % FIRST.len()] as char);
+        for _ in 1..length {
+            output.push(REST[(self.next() as usize) % REST.len()] as char);
+        }
+        output
+    }
+
+    fn number(&mut self, value: u32) -> String {
+        match self.next() % 3 {
+            0 => format!("0x{:x}", value),
+            1 => format!("{}.0", value),
+            _ => value.to_string(),
+        }
+    }
+
+    fn text(&mut self) -> String {
+        const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        let length = self.range(5, 16) as usize;
+        let mut output = String::with_capacity(length + 2);
+        output.push('"');
+        for _ in 0..length {
+            output.push(CHARS[(self.next() as usize) % CHARS.len()] as char);
+        }
+        output.push('"');
+        output
+    }
+}
+
+fn make_rust_junk_block(rng: &mut JunkRng) -> String {
+    let x = rng.identifier();
+    let y = rng.identifier();
+    let a = rng.number(rng.range(5, 4095));
+    let b = rng.number(rng.range(2, 127));
+    let c = rng.number(rng.range(17, 997));
+    let d = rng.number(rng.range(101, 2047));
+
+    match rng.next() % 30 {
+        0 => format!("do local {}=({}+{})-{} end", x, a, b, b),
+        1 => format!("do local {}=({}*{})/{} end", x, a, b, b),
+        2 => format!("do local {}=({}^2)%{} end", x, a, c),
+        3 => format!("do local {}=not ({}<{}) end", x, a, b),
+        4 => format!("do local {}={}; {}=({}+{})-{} end", x, a, x, x, b, b),
+        5 => format!("do local {},{}={},{}; {}={}+{}; {}={}-{} end", x, y, a, b, x, x, y, y, x, y),
+        6 => format!("do local {}={}; do local {}=({}*{})/{}; {}={} end end", x, a, y, x, b, b, x, y),
+        7 => format!("do local {}=({}-{})+({}-{}) end", x, a, b, b, a),
+        8 => format!("do local {}={} % {}; {}={}+{} end", x, a, b, x, x, c),
+        9 => format!("do local {}=({}>{}) and {} or {} end", x, a, b, a, b),
+        10 => format!("do local {}=(({}*{})%{})==({}%{}) end", x, a, b, c, a, c),
+        11 => format!("do local {}=-({}-{}) end", x, a, b),
+        12 => format!("do local {}=not not ({}=={}) end", x, a, b),
+        13 => format!("do local {}=(({}+{})*{})-(({}*{})+({}*{})) end", x, a, b, c, a, c, b, c),
+        14 => format!("do local {}=({}//{})+({}%{}) end", x, a, b, a, b),
+        15 => format!("do local {}=({}<={}) or ({}>={}) end", x, a, b, b, c),
+        16 => format!("do local {}={}; {}={}^2; {}={}%{} end", x, a, x, x, x, x, c),
+        17 => format!("do local {},{}={},{}; {}=({}+{})%{}; {}=({}+{})%{} end", x, y, a, b, y, x, y, c, x, y, b, c),
+        18 => format!("do local {}={} end", x, rng.text()),
+        19 => format!("do local {}=({}..{}) end", x, rng.text(), rng.text()),
+        20 => format!("do local {}=#{} end", x, rng.text()),
+        21 => format!("do local {}=({}=={}) end", x, rng.text(), rng.text()),
+        22 => format!("do local {}=({}/{})>0 end", x, a, b),
+        23 => format!("do local {}=({}>{}) and ({}<{}) end", x, a, b, b, c),
+        24 => format!("do local {}=({}*{}+{})//{} end", x, a, b, c, b),
+        25 => format!("do local {}=({}+{})%({}+1) end", x, a, c, b),
+        26 => format!("do local {}=({}=={}) ~= ({}~={}) end", x, a, b, a, b),
+        27 => format!("do local {}=not ({}>={}) and ({}~={}) end", x, a, b, c, d),
+        28 => format!("do local {}=({}+{})..({}+{}) end", x, a, b, c, d),
+        _ => format!("do local {}={}; do local {}=not ({}<{}); {}={} and {} or {} end end", x, a, y, a, b, x, y, x, y),
+    }
+}
+
+/// Generate randomized, side-effect-free Luau filler blocks for the browser VM.
+/// The output is seeded so a build can be reproduced while each fresh run can
+/// provide a different seed. Blocks only use local values and literals.
+#[wasm_bindgen]
+pub fn generate_junk_json(seed: u32, count: u32) -> String {
+    let mut rng = JunkRng::new(seed ^ 0xa511_e9b3);
+    let capped_count = count.min(50) as usize;
+    let mut blocks = Vec::with_capacity(capped_count);
+    for _ in 0..capped_count {
+        blocks.push(make_rust_junk_block(&mut rng));
+    }
+    serde_json::to_string(&blocks).unwrap_or_else(|_| "[]".to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rust_junk_generation_is_seeded_and_uses_multiple_shapes() {
+        let first = generate_junk_json(12345, 24);
+        let repeat = generate_junk_json(12345, 24);
+        let other_seed = generate_junk_json(54321, 24);
+        assert_eq!(first, repeat);
+        assert_ne!(first, other_seed);
+
+        let blocks: Vec<String> = serde_json::from_str(&first).expect("junk JSON");
+        assert_eq!(blocks.len(), 24);
+        assert!(blocks.iter().all(|block| block.starts_with("do local ") && block.ends_with(" end")));
+        assert!(blocks.iter().collect::<std::collections::HashSet<_>>().len() >= 20);
+    }
 
     #[test]
     fn parses_luau_and_counts_top_level_statements() {
