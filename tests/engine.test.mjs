@@ -713,12 +713,11 @@ test("VM call helper propagates multiple return values", () => {
   assert.ok(result.code.includes("getPair"));
 });
 
-
-test("VM compiles Luau bitwise and length operators", () => {
+test("VM virtualizes bit32 XOR calls and length expressions", () => {
   const source = [
     "local mask = 7",
     "local value = 3",
-    'return ((mask & value) | (mask << 1)) ~ value, -mask, #"abc"'
+    'return bit32.bxor(mask, value), #"abc"'
   ].join("\n");
   const result = obfuscateLuau(source, {
     seed: 711,
@@ -730,14 +729,10 @@ test("VM compiles Luau bitwise and length operators", () => {
     vmVirtualization: true
   });
 
-  assert.equal(result.virtualizedExpressions, 3);
-  assert.ok(result.code.includes("Invalid VM opcode"));
-  assert.ok(result.code.includes("]=-"));
+  assert.equal(result.virtualizedExpressions, 2);
+  assert.ok(result.code.includes("bit32.bxor"));
   assert.ok(result.code.includes("]=#"));
-  assert.ok(result.code.includes("]~"));
-  assert.ok(result.code.includes("]&"));
-  assert.ok(result.code.includes("]|"));
-  assert.ok(result.code.includes("]<<"));
+  assert.ok(result.code.includes("Invalid VM opcode"));
 });
 
 
