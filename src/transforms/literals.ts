@@ -1,8 +1,5 @@
-import {
-  analyzeScopes,
-  tokenize,
-  type Program
-} from "luau-parser";
+import { tokenize, type Program } from "luau-parser";
+import { createUniqueNameGenerator } from "./names";
 
 type PositionedLiteral = {
   type: string;
@@ -10,6 +7,12 @@ type PositionedLiteral = {
   column: { start: number };
   raw?: string;
   value?: string | number;
+};
+
+type PositionedToken = {
+  type: string;
+  line?: { start: number };
+  column?: { start: number };
 };
 
 type Edit = {
@@ -21,16 +24,15 @@ type Edit = {
 export interface LiteralTransformResult {
   code: string;
   protectedStrings: number;
+  encryptedStrings: number;
   obfuscatedNumbers: number;
 }
 
 function lineOffsetsFor(source: string): number[] {
   const offsets = [0];
-
   for (let index = 0; index < source.length; index += 1) {
     if (source[index] === "\n") offsets.push(index + 1);
   }
-
   return offsets;
 }
 
@@ -40,17 +42,32 @@ function sourceOffset(
   sourceLength: number
 ): number {
   const base = offsets[node.line.start - 1];
-
   if (base === undefined || node.column.start < 1) {
     throw new Error("Invalid parser source position.");
   }
-
   const offset = base + node.column.start - 1;
-
   if (offset < 0 || offset >= sourceLength) {
     throw new Error("Parser source position is outside the input.");
   }
+  return offset;
+}
 
+function findFirstCodeOffset(source: string): number | null {
+  const tokens = tokenize(source) as PositionedToken[];
+  const first = tokens.find((token) => token.type !== "EOF");
+  if (!first) return null;
+  if (first.line?.start === undefined || first.column?.start === undefined) {
+    throw new Error("Could not locate the first Luau token for string decoder insertion.");
+  }
+  const offsets = lineOffsetsFor(source);
+  const base = offsets[first.line.start - 1];
+  if (base === undefined || first.column.start < 1) {
+    throw new Error("Invalid source position for string decoder insertion.");
+  }
+  const offset = base + first.column.start - 1;
+  if (offset < 0 || offset > source.length) {
+    throw new Error("String decoder insertion position is outside the input.");
+  }
   return offset;
 }
 
@@ -59,8 +76,7 @@ function collectLiterals(program: Program): PositionedLiteral[] {
   const visited = new Set<object>();
 
   const walk = (value: unknown): void => {
-    if (!value || typeof value !== "object") return;
-    if (visited.has(value)) return;
+    if (!value || typeof value !== "object" || visited.has(value)) return;
     visited.add(value);
 
     if (Array.isArray(value)) {
@@ -69,17 +85,11 @@ function collectLiterals(program: Program): PositionedLiteral[] {
     }
 
     const record = value as Record<string, unknown>;
-
-    if (
-      record.type === "StringLiteral" ||
-      record.type === "NumberLiteral"
-    ) {
+    if (record.type === "StringLiteral" || record.type === "NumberLiteral") {
       found.push(record as unknown as PositionedLiteral);
     }
-
     for (const [key, child] of Object.entries(record)) {
-      if (key === "line" || key === "column") continue;
-      walk(child);
+      if (key !== "line" && key !== "column") walk(child);
     }
   };
 
@@ -90,7 +100,6 @@ function collectLiterals(program: Program): PositionedLiteral[] {
 function makeRandom(seed: number): () => number {
   let state = seed >>> 0;
   if (state === 0) state = 0x9e3779b9;
-
   return () => {
     state ^= state << 13;
     state ^= state >>> 17;
@@ -105,101 +114,50 @@ function applyEdits(source: string, edits: Edit[]): string {
   let result = source;
 
   for (const edit of sorted) {
-    if (
-      edit.start < 0 ||
-      edit.end < edit.start ||
-      edit.end > previousStart
-    ) {
+    if (edit.start < 0 || edit.end < edit.start || edit.end > previousStart) {
       throw new Error("Overlapping or invalid source edits were detected.");
     }
-
     result =
       result.slice(0, edit.start) +
       edit.replacement +
       result.slice(edit.end);
-
     previousStart = edit.start;
   }
-
   return result;
 }
 
-function hasDirectStringLibraryWrite(source: string): boolean {
-  const tokens = tokenize(source);
-  const writeOperators = new Set([
-    "=", "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..="
-  ]);
-
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index] as { type: string; value?: string };
-    if (token.type !== "Identifier" || token.value !== "string") continue;
-
-    const next = tokens[index + 1] as { type: string; value?: string } | undefined;
-    const afterNext = tokens[index + 2] as { type: string; value?: string } | undefined;
-    const afterAfterNext = tokens[index + 3] as { type: string; value?: string } | undefined;
-
-    if (typeof next?.value === "string" && writeOperators.has(next.value)) {
-      return true;
-    }
-
-    if (
-      next?.value === "." &&
-      afterNext?.value === "char" &&
-      typeof afterAfterNext?.value === "string" &&
-      writeOperators.has(afterAfterNext.value)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function makeIntegerExpression(
-  raw: string,
-  random: () => number
-): string {
-  const firstOffset = 11 + (random() % 997);
-  const secondOffset = 7 + (random() % 991);
+function makeIntegerExpression(raw: string, random: () => number): string {
+  const offsetA = 11 + (random() % 997);
+  const offsetB = 7 + (random() % 991);
   const shape = random() % 4;
 
-  if (shape === 0) {
-    return "((" + raw + " + " + firstOffset + ") - " + firstOffset + ")";
-  }
+  if (shape === 0) return "((" + raw + "+" + offsetA + ")-" + offsetA + ")";
+  if (shape === 1) return "((" + raw + "-" + offsetA + ")+" + offsetA + ")";
+  if (shape === 2) return "(((" + raw + "+" + offsetA + ")+" + offsetB + ")-" + offsetB + "-" + offsetA + ")";
+  return "(((" + raw + "-" + offsetA + ")-" + offsetB + ")+" + offsetB + "+" + offsetA + ")";
+}
 
-  if (shape === 1) {
-    return "((" + raw + " - " + firstOffset + ") + " + firstOffset + ")";
-  }
+function makeStringDecoder(seed: number, usedNames: Set<string>): {
+  name: string;
+  code: string;
+} {
+  const nextName = createUniqueNameGenerator(makeRandom(seed), usedNames);
+  const [
+    decoderName, charName, concatName, dataName, keyName,
+    stepName, outputName, indexName
+  ] = Array.from({ length: 8 }, () => nextName());
 
-  if (shape === 2) {
-    return (
-      "(((" +
-      raw +
-      " + " +
-      firstOffset +
-      ") + " +
-      secondOffset +
-      ") - " +
-      secondOffset +
-      " - " +
-      firstOffset +
-      ")"
-    );
-  }
+  const code =
+    "local " + charName + "," + concatName + " = string.char,table.concat; " +
+    "local function " + decoderName + "(" + dataName + "," + keyName + "," + stepName + ") " +
+    "local " + outputName + "={}; " +
+    "for " + indexName + "=1,#" + dataName + " do " +
+    outputName + "[" + indexName + "]=" + charName + "((" +
+    dataName + "[" + indexName + "]-" + keyName + "-" +
+    indexName + "*" + stepName + ")%256); " +
+    "end; return " + concatName + "(" + outputName + "); end; ";
 
-  return (
-    "(((" +
-    raw +
-    " - " +
-    firstOffset +
-    ") - " +
-    secondOffset +
-    ") + " +
-    secondOffset +
-    " + " +
-    firstOffset +
-    ")"
-  );
+  return { name: decoderName, code };
 }
 
 export function transformLiterals(
@@ -213,22 +171,18 @@ export function transformLiterals(
 ): LiteralTransformResult {
   const literals = collectLiterals(program);
   const offsets = lineOffsetsFor(source);
-  const analysis = analyzeScopes(program);
-
-  // Do not synthesize string.char calls if the built-in library is shadowed
-  // or directly reassigned by the source.
-  const stringLibraryIsShadowed =
-    hasDirectStringLibraryWrite(source) ||
-    [...analysis.bindings.values()].some(
-      (binding) =>
-        binding.name === "string" &&
-        (binding.kind !== "global" || binding.declarationNode !== undefined)
-    );
-
   const random = makeRandom(seed);
   const edits: Edit[] = [];
+  const usedNames = new Set(
+    tokenize(source)
+      .filter((token) => token.type === "Identifier")
+      .map((token) => token.value)
+  );
+
   let protectedStrings = 0;
+  let encryptedStrings = 0;
   let obfuscatedNumbers = 0;
+  let decoder: ReturnType<typeof makeStringDecoder> | null = null;
 
   for (const literal of literals) {
     const start = sourceOffset(literal, offsets, source.length);
@@ -237,33 +191,38 @@ export function transformLiterals(
     if (!raw || source.slice(start, start + raw.length) !== raw) {
       throw new Error(
         "Parser literal position check failed at " +
-          literal.line.start +
-          ":" +
-          literal.column.start +
-          ". No output was generated."
+        literal.line.start + ":" + literal.column.start +
+        ". No output was generated."
       );
     }
 
     if (
       options.strings !== false &&
       literal.type === "StringLiteral" &&
-      !stringLibraryIsShadowed &&
       typeof literal.value === "string" &&
       literal.value.length > 0 &&
-      literal.value.length <= 128 &&
+      literal.value.length <= 4096 &&
       [...literal.value].every((character) => character.charCodeAt(0) <= 127)
     ) {
-      const bytes = Array.from(literal.value, (character) =>
-        character.charCodeAt(0)
-      );
-      const replacement = "(string.char(" + bytes.join(",") + "))";
+      if (!decoder) {
+        decoder = makeStringDecoder((seed ^ 0xa5c39e17) >>> 0, usedNames);
+        for (const token of tokenize(decoder.code)) {
+          if (token.type === "Identifier") usedNames.add(token.value);
+        }
+      }
 
-      edits.push({
-        start,
-        end: start + raw.length,
-        replacement
-      });
+      const key = 1 + (random() % 255);
+      const step = 1 + (random() % 251);
+      const encrypted = Array.from(literal.value, (character, index) =>
+        (character.charCodeAt(0) + key + ((index + 1) * step)) % 256
+      );
+      const replacement =
+        "(" + decoder.name + "({" + encrypted.join(",") + "}," +
+        key + "," + step + "))";
+
+      edits.push({ start, end: start + raw.length, replacement });
       protectedStrings += 1;
+      encryptedStrings += 1;
       continue;
     }
 
@@ -283,9 +242,15 @@ export function transformLiterals(
     }
   }
 
-  return {
-    code: applyEdits(source, edits),
-    protectedStrings,
-    obfuscatedNumbers
-  };
+  let code = applyEdits(source, edits);
+  if (decoder && encryptedStrings > 0) {
+    const insertionOffset = findFirstCodeOffset(code);
+    if (insertionOffset !== null) {
+      code = code.slice(0, insertionOffset) +
+        decoder.code +
+        code.slice(insertionOffset);
+    }
+  }
+
+  return { code, protectedStrings, encryptedStrings, obfuscatedNumbers };
 }
