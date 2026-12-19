@@ -146,8 +146,8 @@ export function obfuscateLuau(
   // Starter output shape: expose the transformed chunk as a vararg function.
   // The wrapper body can be replaced by the next VM/runtime architecture phase.
   const bodyHasExecutableCode = hasExecutableCode(code);
-  const wrapperStart = options.wrapperStart ?? "return function(...)\n";
-  const wrapperEnd = options.wrapperEnd ?? "end";
+  const wrapperStart = options.wrapperStart ?? "return(function(...)\n";
+  const wrapperEnd = options.wrapperEnd ?? "end)";
   code = wrapperStart + code + (code.endsWith("\n") ? "" : "\n") + wrapperEnd;
 
   if (bodyHasExecutableCode && (antiTamperEnabled || hookDetectionEnabled)) {
