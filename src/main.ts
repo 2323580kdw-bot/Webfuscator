@@ -62,6 +62,7 @@ const stringProtectionInput = getElement<HTMLInputElement>("stringProtection");
 const numericObfuscationInput = getElement<HTMLInputElement>("numericObfuscation");
 const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
+const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
 const copyButton = getElement<HTMLButtonElement>("copyButton");
 const status = getElement<HTMLDivElement>("status");
@@ -97,7 +98,8 @@ obfuscateButton.addEventListener("click", async () => {
       stringProtection: stringProtectionInput.checked,
       numericObfuscation: numericObfuscationInput.checked,
       memeDecoys: memeDecoysInput.checked,
-      junkBlocks
+      junkBlocks,
+      antiTamper: antiTamperInput.checked
     });
 
     status.textContent = "Checking generated output with the official Luau parser...";
@@ -114,7 +116,8 @@ obfuscateButton.addEventListener("click", async () => {
       result.protectedStrings + " strings · " +
       result.obfuscatedNumbers + " numbers · " +
       result.memeExpressions + " meme phrases · " +
-      result.insertedJunkBlocks + " junk blocks.";
+      result.insertedJunkBlocks + " junk blocks · " +
+      (result.antiTamperApplied ? "anti-tamper enabled." : "anti-tamper skipped.");
   } catch (error) {
     outputInput.value = "";
     const message = error instanceof Error ? error.message : String(error);
