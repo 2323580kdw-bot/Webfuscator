@@ -90,7 +90,16 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Add the runtime guard last so it stays ahead of all executable source.\n  // Leading comments/directives remain untouched by the insertion pass.\n  if (options.antiTamper !== false) {\n    const guarded = injectAntiTamperGuard(code, seed);\n    code = guarded.code;\n    antiTamperApplied = guarded.applied;\n  }\n\n  // Fail closed: every generated result must remain syntactically valid Luau.\n  parse(code, { syntax: "luau" });
+  // Add the runtime guard last so it stays ahead of all executable source.
+  // Leading comments/directives remain untouched by the insertion pass.
+  if (options.antiTamper !== false) {
+    const guarded = injectAntiTamperGuard(code, seed);
+    code = guarded.code;
+    antiTamperApplied = guarded.applied;
+  }
+
+  // Fail closed: every generated result must remain syntactically valid Luau.
+  parse(code, { syntax: "luau" });
 
   return {
     code,
