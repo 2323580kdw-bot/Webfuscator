@@ -14,7 +14,7 @@ function wrapped(source) {
   return "return function(...)\n" + source + (source.endsWith("\n") ? "" : "\n") + "end";
 }
 
-test("Anti-Tamper records optional debug API capabilities without blocking", () => {
+test("Anti-Tamper consumes debug capability results and enforces the runtime guard", () => {
   const source = "--!strict\nprint('hello')";
   const result = obfuscateLuau(source, minimalOptions);
 
@@ -34,7 +34,9 @@ test("Anti-Tamper records optional debug API capabilities without blocking", () 
   assert.ok(result.code.includes("_G"));
   assert.ok(result.code.includes("tostring"));
   assert.ok(result.code.includes("pcall"));
-  assert.ok(!result.code.includes("Nice try."));
+  assert.ok(result.code.includes("VM: runtime integrity check failed"));
+  assert.ok(result.code.includes("error("));
+  assert.ok(result.code.includes("if not "));
   assert.ok(!result.code.includes('GetService("RunService")'));
   assert.ok(!result.code.includes("getgenv"));
   assert.ok(!result.code.includes("hookfunction"));
@@ -50,8 +52,8 @@ test("getfenv falls back to _G and optional API absence is not a standalone reje
   assert.equal(result.debugDetectionApplied, true);
   assert.match(result.code, /type\(getfenv\)=="function" and getfenv\(\)\) or _G/);
   assert.ok(!result.code.includes("return end"));
-  assert.ok(!result.code.includes("error("));
-  assert.ok(!result.code.includes("Nice try."));
+  assert.ok(result.code.includes("VM: runtime integrity check failed"));
+  assert.ok(result.code.includes("error("));
 });
 
 test("Anti-Tamper can be disabled without changing otherwise untouched source", () => {
