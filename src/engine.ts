@@ -2,7 +2,8 @@ import { parse } from "luau-parser";
 import { renameLocalBindings } from "./transforms/rename-locals";
 import { transformLiterals } from "./transforms/literals";
 import { insertHarmlessJunk } from "./transforms/junk";
-import { injectAntiTamperGuard, injectHookDetectionGuard } from "./transforms/anti-tamper";
+import { injectRuntimeProtectionGuard } from "./transforms/anti-tamper";
+import { flattenSimpleIfStatements } from "./transforms/cfg";
 import { virtualizeConstantExpressions } from "./transforms/vm";
 
 export interface ObfuscationOptions {
@@ -14,6 +15,7 @@ export interface ObfuscationOptions {
   antiTamper?: boolean;
   hookDetection?: boolean;
   vmVirtualization?: boolean;
+  cfgFlattening?: boolean;
   seed?: number;
 }
 
@@ -27,6 +29,7 @@ export interface ObfuscationResult {
   antiTamperApplied: boolean;
   hookDetectionApplied: boolean;
   virtualizedExpressions: number;
+  flattenedIfStatements: number;
 }
 
 function createSeed(): number {
@@ -62,6 +65,7 @@ export function obfuscateLuau(
   let antiTamperApplied = false;
   let hookDetectionApplied = false;
   let virtualizedExpressions = 0;
+  let flattenedIfStatements = 0;
 
   // Literal rewriting runs against original scopes, before local renaming.
   // Number expressions are independent from meme/junk generation.
@@ -84,6 +88,13 @@ export function obfuscateLuau(
 
   // Meme phrases are emitted only as part of junk, even when the requested
   // filler count is zero. Short scripts receive one phrase; long scripts two.
+  if (options.cfgFlattening === true) {
+    const cfg = flattenSimpleIfStatements(code, program, seed);
+    code = cfg.code;
+    flattenedIfStatements = cfg.flattenedIfStatements;
+    program = parse(code, { syntax: "luau" });
+  }
+
   // Experimental AST-to-bytecode pass. Only supported pure expressions are
   // virtualized; global calls and unsupported syntax remain ordinary Luau.
   if (options.vmVirtualization === true) {
@@ -106,18 +117,17 @@ export function obfuscateLuau(
     memeExpressions = junk.memeExpressions;
   }
 
-  // Add the runtime guard last so it stays ahead of all executable source.
-  // Leading comments/directives remain untouched by the insertion pass.
-  if (options.antiTamper !== false) {
-    const guarded = injectAntiTamperGuard(code, seed);
+  // Install both checks as one shared runtime block.
+  const antiTamperEnabled = options.antiTamper !== false;
+  const hookDetectionEnabled = options.hookDetection !== false;
+  if (antiTamperEnabled || hookDetectionEnabled) {
+    const guarded = injectRuntimeProtectionGuard(code, seed, {
+      antiTamper: antiTamperEnabled,
+      hookDetection: hookDetectionEnabled
+    });
     code = guarded.code;
-    antiTamperApplied = guarded.applied;
-  }
-
-  if (options.hookDetection !== false) {
-    const detected = injectHookDetectionGuard(code, seed);
-    code = detected.code;
-    hookDetectionApplied = detected.applied;
+    antiTamperApplied = guarded.antiTamperApplied;
+    hookDetectionApplied = guarded.hookDetectionApplied;
   }
 
   // Fail closed: every generated result must remain syntactically valid Luau.
@@ -132,6 +142,7 @@ export function obfuscateLuau(
     insertedJunkBlocks,
     antiTamperApplied,
     hookDetectionApplied,
-    virtualizedExpressions
+    virtualizedExpressions,
+    flattenedIfStatements
   };
 }
