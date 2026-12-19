@@ -64,8 +64,6 @@ const memeDecoysInput = getElement<HTMLInputElement>("memeDecoys");
 const junkBlocksInput = getElement<HTMLInputElement>("junkBlocks");
 const antiTamperInput = getElement<HTMLInputElement>("antiTamper");
 const hookDetectionInput = getElement<HTMLInputElement>("hookDetection");
-// Debug APIs differ between Roblox, Studio, and executor runtimes; keep this probe opt-in.
-const debugDetectionInput = getElement<HTMLInputElement>("debugDetection");
 const vmVirtualizationInput = getElement<HTMLInputElement>("vmVirtualization");
 const cfgFlatteningInput = getElement<HTMLInputElement>("cfgFlattening");
 const obfuscateButton = getElement<HTMLButtonElement>("obfuscateButton");
@@ -106,7 +104,6 @@ obfuscateButton.addEventListener("click", async () => {
       junkBlocks,
       antiTamper: antiTamperInput.checked,
       hookDetection: hookDetectionInput.checked,
-      debugDetection: debugDetectionInput.checked,
       vmVirtualization: vmVirtualizationInput.checked,
       cfgFlattening: cfgFlatteningInput.checked
     });
@@ -128,9 +125,8 @@ obfuscateButton.addEventListener("click", async () => {
       result.insertedJunkBlocks + " junk blocks · " +
       result.virtualizedExpressions + " VM expressions · " +
       result.flattenedIfStatements + " CFG blocks · " +
-      (result.antiTamperApplied ? "anti-tamper enabled" : "anti-tamper skipped") + " · " +
-      (result.hookDetectionApplied ? "hook detection enabled" : "hook detection skipped") + " · " +
-      (result.debugDetectionApplied ? "debug detection enabled." : "debug detection skipped.");
+      (result.antiTamperApplied ? "anti-tamper + debug checks enabled" : "anti-tamper + debug checks skipped") + " · " +
+      (result.hookDetectionApplied ? "hook detection enabled." : "hook detection skipped.");
   } catch (error) {
     outputInput.value = "";
     const message = error instanceof Error ? error.message : String(error);
