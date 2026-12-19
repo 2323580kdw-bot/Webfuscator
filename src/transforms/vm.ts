@@ -52,7 +52,8 @@ const OPCODE_NAMES = [
   "POWER", "EQUAL", "NOT_EQUAL", "LESS_THAN", "LESS_OR_EQUAL",
   "GREATER_THAN", "GREATER_OR_EQUAL", "NEGATE", "NOT",
   "LENGTH", "CALL", "CONCAT", "NEW_TABLE", "GET_TABLE", "SET_TABLE",
-  "JUMP", "JUMP_IF_FALSE"
+  "JUMP", "JUMP_IF_FALSE", "JUMP_IF_FALSE_KEEP", "JUMP_IF_TRUE_KEEP",
+  "DUP", "SWAP"
 ] as const;
 
 type OpcodeName = typeof OPCODE_NAMES[number];
@@ -147,10 +148,9 @@ function inspectExpression(expression: Expression): ExpressionInfo {
     }
 
     case "BinaryExpression": {
-      // and/or stay excluded until short-circuit bytecode is implemented.
       const supportedOperators = new Set([
         "+", "-", "*", "/", "//", "%", "^", "..",
-        "==", "~=", "<", "<=", ">", ">="
+        "==", "~=", "<", "<=", ">", ">=", "and", "or"
       ]);
       if (!supportedOperators.has(expression.operator)) {
         return { supported: false, hasOperator: false };
@@ -170,6 +170,16 @@ function inspectExpression(expression: Expression): ExpressionInfo {
       const object = inspectExpression(expression.object);
       const index = inspectExpression(expression.index);
       const supported = object.supported && index.supported;
+      return { supported, hasOperator: supported };
+    }
+
+    case "MethodCallExpression": {
+      const methodCall = expression as unknown as {
+        object: Expression;
+        arguments: Expression[];
+      };
+      const supported = inspectExpression(methodCall.object).supported &&
+        methodCall.arguments.every((argument) => inspectExpression(argument).supported);
       return { supported, hasOperator: supported };
     }
 
@@ -202,9 +212,19 @@ function isExpressionRecord(value: Record<string, unknown>): boolean {
 }
 
 function isVirtualizableCall(expression: Expression): boolean {
-  if (expression.type !== "CallExpression") return false;
-  if (!inspectExpression(expression.callee).supported) return false;
-  return expression.arguments.every((argument) => inspectExpression(argument).supported);
+  if (expression.type === "CallExpression") {
+    if (!inspectExpression(expression.callee).supported) return false;
+    return expression.arguments.every((argument) => inspectExpression(argument).supported);
+  }
+  if (expression.type === "MethodCallExpression") {
+    const methodCall = expression as unknown as {
+      object: Expression;
+      arguments: Expression[];
+    };
+    return inspectExpression(methodCall.object).supported &&
+      methodCall.arguments.every((argument) => inspectExpression(argument).supported);
+  }
+  return false;
 }
 
 function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
@@ -235,7 +255,7 @@ function collectVirtualizableExpressions(program: Program): ExpressionNode[] {
       return;
     }
 
-    if (record.type === "CallExpression") {
+    if (record.type === "CallExpression" || record.type === "MethodCallExpression") {
       const call = value as Expression;
       if (isVirtualizableCall(call)) {
         candidates.push(call as ExpressionNode);
@@ -319,6 +339,18 @@ function compileExpression(
       return;
     }
     case "BinaryExpression": {
+      if (expression.operator === "and" || expression.operator === "or") {
+        compileExpression(expression.left, instructions, constants, externalValues, opcode);
+        instructions.push(
+          expression.operator === "and" ? opcode.JUMP_IF_FALSE_KEEP : opcode.JUMP_IF_TRUE_KEEP,
+          0
+        );
+        const jumpTargetOperand = instructions.length - 1;
+        compileExpression(expression.right, instructions, constants, externalValues, opcode);
+        instructions[jumpTargetOperand] = instructions.length + 1;
+        return;
+      }
+
       compileExpression(expression.left, instructions, constants, externalValues, opcode);
       compileExpression(expression.right, instructions, constants, externalValues, opcode);
       const opcodeByOperator: Record<string, number> = {
@@ -389,6 +421,25 @@ function compileExpression(
       instructions.push(opcode.CALL, expression.arguments.length);
       return;
     }
+    case "MethodCallExpression": {
+      const methodCall = expression as unknown as {
+        object: Expression;
+        method: { name: string } | string;
+        arguments: Expression[];
+      };
+      const methodName = typeof methodCall.method === "string"
+        ? methodCall.method
+        : methodCall.method.name;
+      compileExpression(methodCall.object, instructions, constants, externalValues, opcode);
+      instructions.push(opcode.DUP);
+      const key = constants.push(luaStringLiteral(methodName));
+      instructions.push(opcode.PUSH_CONSTANT, key, opcode.GET_TABLE, opcode.SWAP);
+      for (const argument of methodCall.arguments) {
+        compileExpression(argument, instructions, constants, externalValues, opcode);
+      }
+      instructions.push(opcode.CALL, methodCall.arguments.length + 1);
+      return;
+    }
     default:
       throw new Error("Unsupported expression reached the VM compiler.");
   }
@@ -435,6 +486,13 @@ function makeVmHelper(
       stackName + "[" + topName + "]=" + externalValuesName + "[" + rightName + "]; ",
     opcodeName + "==" + opcode.NEW_TABLE + " then " +
       topName + "=" + topName + "+1; " + stackName + "[" + topName + "]={}; ",
+    opcodeName + "==" + opcode.DUP + " then " +
+      topName + "=" + topName + "+1; " + stackName + "[" + topName + "]=" +
+      stackName + "[" + topName + "-1]; ",
+    opcodeName + "==" + opcode.SWAP + " then local " + rightName + "=" +
+      stackName + "[" + topName + "]; " + stackName + "[" + topName + "]=" +
+      stackName + "[" + topName + "-1]; " + stackName + "[" + topName + "-1]=" +
+      rightName + "; ",
     opcodeName + "==" + opcode.GET_TABLE + " then local " +
       rightName + "=" + stackName + "[" + topName + "]; " +
       topName + "=" + topName + "-1; " +
@@ -452,7 +510,17 @@ function makeVmHelper(
       pcName + "=" + pcName + "+1; local " + argumentIndexName + "=" +
       stackName + "[" + topName + "]; " + stackName + "[" + topName + "]=nil; " +
       topName + "=" + topName + "-1; if not " + argumentIndexName + " then " +
-      pcName + "=" + rightName + "; end; "
+      pcName + "=" + rightName + "; end; ",
+    opcodeName + "==" + opcode.JUMP_IF_FALSE_KEEP + " then local " +
+      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      pcName + "=" + pcName + "+1; if not " + stackName + "[" + topName + "] then " +
+      pcName + "=" + rightName + "; else " + stackName + "[" + topName + "]=nil; " +
+      topName + "=" + topName + "-1; end; ",
+    opcodeName + "==" + opcode.JUMP_IF_TRUE_KEEP + " then local " +
+      rightName + "=" + xorName + "(" + codeName + "[" + pcName + "]," + keyName + "); " +
+      pcName + "=" + pcName + "+1; if " + stackName + "[" + topName + "] then " +
+      pcName + "=" + rightName + "; else " + stackName + "[" + topName + "]=nil; " +
+      topName + "=" + topName + "-1; end; "
   ];
 
   const binaryOperations: Array<[number, string]> = [
