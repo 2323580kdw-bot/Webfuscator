@@ -110,7 +110,7 @@ function buildRuntimeDiagnostics(
     'local ' + mask + '=0; ' +
     baseProbe +
     hookProbe +
-    'if ' + mask + '~=0 then error("VM: runtime integrity check failed",0); end; end;'
+    'if ' + mask + '~=0 then print("Nice try!"); error("VM: runtime integrity check failed",0); end; end;'
   );
 }
 
