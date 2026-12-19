@@ -173,12 +173,12 @@ function flattenIf(
 }
 
 /**
- * Conservative CFG flattening for top-level if/elseif/else statements.
- * Branches may contain ordinary calls, assignments, compound assignments,
- * and branch-local declarations/functions/type aliases. Return, break,
- * continue, nested control-flow and do-blocks are skipped to preserve scope
- * and loop-control semantics. Comments are detected outside lexer tokens, so
- * '--' inside a string no longer causes a false skip.
+ * Conservative CFG flattening for if/elseif/else statements throughout
+ * function and loop bodies. Branches may contain ordinary calls, assignments,
+ * compound assignments, and branch-local declarations/functions/type aliases.
+ * Return, break, continue, nested control-flow and do-blocks are skipped to
+ * preserve scope and loop-control semantics. Unsupported parents are traversed
+ * so safe nested branches can still be transformed.
  */
 export function flattenSimpleIfStatements(
   source: string,
@@ -203,25 +203,58 @@ export function flattenSimpleIfStatements(
   const nextName = createUniqueNameGenerator(makeRandom(seed ^ 0xa17f33), usedNames);
   const random = makeRandom(seed ^ 0x5e2d58);
   const edits: Edit[] = [];
+  const visited = new Set<object>();
+  const skippedKeys = new Set([
+    "line", "column", "definition", "parent", "scope",
+    "typeAnnotation", "returnType", "attributes", "generics", "typeArguments"
+  ]);
 
-  for (const statement of program.body.statements) {
-    if (statement.type !== "IfStatement") continue;
-    const candidate = statement as IfStatement;
+  // Walk function and loop bodies as well as the chunk body. Once an if is
+  // selected, stop below it so nested source edits cannot overlap the printed
+  // replacement. Unsupported parents are traversed, allowing safe inner ifs
+  // to be flattened independently.
+  const visit = (value: unknown): void => {
+    if (!value || typeof value !== "object" || visited.has(value)) return;
+    visited.add(value);
 
-    if (!candidate.clauses.every((clause) => isFlattenableBlock(clause.body))) continue;
-    if (candidate.alternate && !isFlattenableBlock(candidate.alternate)) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
 
-    const start = toOffset(candidate, "start", offsets, source.length);
-    const end = toOffset(candidate, "end", offsets, source.length);
-    if (end <= start) continue;
-    if (hasCommentOutsideTokens(source, start, end, tokenRanges)) continue;
+    const record = value as Record<string, unknown>;
+    if (record.type === "IfStatement") {
+      const candidate = value as IfStatement;
+      const safeClauses = candidate.clauses.every((clause) =>
+        isFlattenableBlock(clause.body)
+      );
+      const safeAlternate = !candidate.alternate ||
+        isFlattenableBlock(candidate.alternate);
 
-    edits.push({
-      start,
-      end,
-      replacement: flattenIf(candidate, nextName, random)
-    });
-  }
+      if (safeClauses && safeAlternate) {
+        const start = toOffset(candidate, "start", offsets, source.length);
+        const end = toOffset(candidate, "end", offsets, source.length);
+
+        if (
+          end > start &&
+          !hasCommentOutsideTokens(source, start, end, tokenRanges)
+        ) {
+          edits.push({
+            start,
+            end,
+            replacement: flattenIf(candidate, nextName, random)
+          });
+          return;
+        }
+      }
+    }
+
+    for (const [key, child] of Object.entries(record)) {
+      if (!skippedKeys.has(key)) visit(child);
+    }
+  };
+
+  visit(program.body);
 
   if (edits.length === 0) {
     return { code: source, flattenedIfStatements: 0 };
