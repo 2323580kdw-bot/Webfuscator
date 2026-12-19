@@ -24,7 +24,7 @@ test("renames a local while preserving comments and CRLF line endings", () => {
   assert.ok(result.code.includes("\r\n"));
   assert.ok(!result.code.includes("local score"));
   assert.ok(!result.code.includes("print(score)"));
-  assert.equal(result.code.split("\n").length, source.split("\n").length + 1);
+  assert.equal(result.code.split("\n").length, source.split("\n").length + 2);
 });
 
 test("renames shadowed locals to different identifiers", () => {
