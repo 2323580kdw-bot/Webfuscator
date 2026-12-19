@@ -861,3 +861,50 @@ test("CFG flattening preserves returns in flattened branches", () => {
   assert.ok(result.code.includes("repeat "));
   assert.ok(result.code.includes("until "));
 });
+
+
+test("VM compiles table constructors, member and index reads, and if-expressions", () => {
+  const source = [
+    "local profile = {name = 'user', stats = {score = 4}}",
+    "local choice = if profile.stats.score > 2 then profile.name else 'none'",
+    "return {chosen = choice, value = profile['stats']['score']}"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 2828,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 3);
+  assert.ok(result.code.includes("Invalid VM opcode"));
+  assert.ok(result.code.includes("JUMP") === false);
+  assert.ok(result.code.includes("local profile"));
+  assert.ok(result.code.includes("return"));
+});
+
+test("VM call opcode preserves multiple return values from a direct call", () => {
+  const source = [
+    "local function pair() return 1, 2 end",
+    "local first, second = pair()",
+    "return first, second"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 2829,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("table.unpack or unpack"));
+  assert.ok(result.code.includes("local first, second"));
+});
