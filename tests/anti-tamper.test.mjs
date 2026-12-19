@@ -37,6 +37,7 @@ test("Anti-Tamper guard runs before the returned function is created", () => {
   assert.ok(result.code.includes("tostring"));
   assert.ok(result.code.includes("pcall("));
   assert.ok(result.code.includes('.what=="Lua"'));
+  assert.ok(result.code.includes('print("Nice try!")'));
   assert.ok(result.code.includes("error("));
   assert.ok(result.code.length - wrapped(source).length < 2500,
     "compact runtime guard grew unexpectedly");
