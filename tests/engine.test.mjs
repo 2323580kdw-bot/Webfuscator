@@ -486,7 +486,7 @@ test("still inserts ordinary junk when meme decoys are disabled", () => {
   assert.ok(!result.code.includes("free bobux"));
 });
 
-test("disabled transformations preserve the input byte-for-byte", () => {
+test("disabled transformations preserve source inside the returned function wrapper", () => {
   const source = "--!strict\r\nlocal untouched = 1\r\nprint(untouched)\r\n";
   const result = obfuscateLuau(source, {
     renameLocals: false,
@@ -498,7 +498,7 @@ test("disabled transformations preserve the input byte-for-byte", () => {
     seed: 1
   });
 
-  assert.equal(result.code, source);
+  assert.equal(result.code, "return function(...)\n" + source + "end");
   assert.equal(result.renamedBindings, 0);
   assert.equal(result.protectedStrings, 0);
   assert.equal(result.obfuscatedNumbers, 0);
@@ -757,4 +757,29 @@ test("VM uses a different XOR key for each bytecode chunk", () => {
   assert.equal(result.virtualizedExpressions, 2);
   assert.equal(keys.length, 2);
   assert.notEqual(keys[0], keys[1]);
+});
+
+
+test("wraps every generated chunk in a returned vararg function", () => {
+  const source = [
+    "local function relay(...)",
+    "  return ...",
+    "end",
+    "return relay(1, 2, 3)"
+  ].join("\n");
+  const result = obfuscateLuau(source, {
+    seed: 713,
+    renameLocals: false,
+    stringEncryption: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    vmVirtualization: false,
+    cfgFlattening: false
+  });
+
+  assert.ok(result.code.startsWith("return function(...)\n"));
+  assert.ok(result.code.includes("local function relay(...)"));
+  assert.ok(result.code.includes("return relay(1, 2, 3)"));
+  assert.ok(result.code.endsWith("\nend"));
 });
