@@ -189,11 +189,12 @@ export function injectHookDetectionGuard(
 
   const random = makeRandom((seed ^ 0x63d83595) >>> 0);
   const nextName = createUniqueNameGenerator(random, usedNames);
-  const [typeName, pcallName, printName, detectedName] =
-    Array.from({ length: 4 }, () => nextName());
+  const [typeName, pcallName, printName, rawgetName, envName, okName, detectedName] =
+    Array.from({ length: 7 }, () => nextName());
 
-  // These names are not part of the standard Roblox Luau global environment.
-  // Their presence is a signal of a modified/injected runtime, not proof.
+  // Look up common injected API names in the global environment instead of
+  // emitting unresolved identifiers, which would trigger strict Luau analysis.
+  // This is a heuristic for modified environments, not proof of a function hook.
   const indicators = [
     "getgenv",
     "hookfunction",
@@ -204,17 +205,31 @@ export function injectHookDetectionGuard(
   ];
 
   const probe = indicators
-    .map((name) => `${typeName}(${name}) ~= "nil"`)
+    .map((name) => `${rawgetName}(${envName},${JSON.stringify(name)}) ~= nil`)
     .join(" or ");
 
   const guard =
     "do local " +
-    [typeName, pcallName, printName].join(",") +
-    " = type,pcall,print; local " +
+    [typeName, pcallName, printName, rawgetName, envName].join(",") +
+    " = type,pcall,print,rawget,_G; local " +
+    okName +
+    "," +
     detectedName +
     " = " +
+    pcallName +
+    "(function() return " +
+    typeName +
+    "(" +
+    envName +
+    ') == "table" and (' +
     probe +
-    "; if " +
+    ") end); if not " +
+    okName +
+    " then " +
+    pcallName +
+    "(" +
+    printName +
+    ',"Nice try."); return end; if ' +
     detectedName +
     " then " +
     pcallName +
