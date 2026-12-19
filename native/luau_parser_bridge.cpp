@@ -4,11 +4,13 @@
 #include "Luau/Parser.h"
 
 #include <exception>
+#include <cstring>
 #include <string>
 
 namespace
 {
 std::string diagnostics;
+constexpr size_t MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 
 void appendDiagnostic(const Luau::ParseError& error)
 {
@@ -34,6 +36,12 @@ extern "C" const char* parse_luau(const char* source)
     if (source == nullptr)
     {
         diagnostics = "Input source was null.";
+        return diagnostics.c_str();
+    }
+
+    if (std::strlen(source) > MAX_SOURCE_BYTES)
+    {
+        diagnostics = "Input source exceeds the 2 MiB parser limit.";
         return diagnostics.c_str();
     }
 
