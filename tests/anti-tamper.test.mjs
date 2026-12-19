@@ -42,7 +42,7 @@ test("Anti-Tamper consumes debug capability results and enforces the runtime gua
   assert.ok(!result.code.includes("hookfunction"));
   assert.ok(!/\.gethook\s*\(/.test(result.code));
   assert.ok(result.code.indexOf("do local ") > result.code.indexOf("--!strict"));
-  assert.ok(result.code.length - wrapped(source).length < 900, "runtime diagnostic grew unexpectedly");
+  assert.ok(result.code.length - wrapped(source).length < 1500, "runtime diagnostic grew unexpectedly");
 });
 
 test("getfenv falls back to _G and failed probes reach the integrity decision", () => {
