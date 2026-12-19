@@ -142,7 +142,7 @@ test("protects strings safely inside print calls and Lua call-sugar syntax", () 
 });
 
 test("VM virtualization compiles supported pure expressions into bytecode", () => {
-  const result = obfuscateLuau("local total = (10 + 2) * 3\\nreturn total", {
+  const result = obfuscateLuau("local total = (10 + 2) * 3\nreturn total", {
     seed: 1818,
     renameLocals: false,
     stringProtection: false,
