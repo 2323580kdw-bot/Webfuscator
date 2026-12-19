@@ -338,6 +338,26 @@ test("string encryption can be disabled independently", () => {
   assert.ok(!result.code.includes("string.char,table.concat"));
 });
 
+test("VM validates bytecode structure even when the integrity checksum is disabled", () => {
+  const result = obfuscateLuau("local total = (10 + 2) * 3", {
+    seed: 1818,
+    renameLocals: false,
+    stringProtection: false,
+    numericObfuscation: false,
+    randomJunk: false,
+    antiTamper: false,
+    hookDetection: false,
+    vmVirtualization: true
+  });
+
+  assert.equal(result.virtualizedExpressions, 1);
+  assert.ok(result.code.includes("VM bytecode operand missing"));
+  assert.ok(result.code.includes("VM constant index invalid"));
+  assert.ok(result.code.includes("VM external index invalid"));
+  assert.ok(result.code.includes("VM jump target invalid"));
+  assert.ok(result.code.includes("VM call argument count invalid"));
+});
+
 test("VM virtualization compiles supported pure expressions into bytecode", () => {
   const result = obfuscateLuau("local total = (10 + 2) * 3\nreturn total", {
     seed: 1818,
